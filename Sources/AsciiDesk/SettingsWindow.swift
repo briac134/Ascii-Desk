@@ -182,7 +182,7 @@ final class SettingsWindowController: NSObject {
         ]
 
         let tabs = NSTabView(frame: NSRect(x: 0, y: 0, width: 720, height: 620))
-        tabs.tabViewType = .topTabs
+        tabs.tabViewType = .topTabsBezelBorder
         tabs.autoresizingMask = [.width, .height]
         for (title, controls) in categories {
             let stack = NSStackView(views: controls)
@@ -238,7 +238,7 @@ final class SettingsWindowController: NSObject {
         asciiColorWell.color = s.asciiColor
         background.doubleValue = s.backgroundWhite
         let image = s.sourceImagePath.flatMap { NSImage(contentsOfFile: $0) }
-        if let image {
+        if s.sourceImagePath.flatMap({ NSImage(contentsOfFile: $0) }) != nil {
             imageLabel.stringValue = s.sourceImagePath.map { ($0 as NSString).lastPathComponent } ?? "Source image"
         } else if let path = s.sourceImagePath {
             imageLabel.stringValue = "Image unavailable: \((path as NSString).lastPathComponent) — placeholder shown"
