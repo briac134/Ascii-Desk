@@ -89,6 +89,7 @@ final class Settings {
             "rememberPosition": true,
             "terminalTitle": "my_desktop.exe",
             "terminalTitleHighlightRed": 0.0, "terminalTitleHighlightGreen": 1.0, "terminalTitleHighlightBlue": 0.2,
+            "promptUserHostHighlight": true,
             "fontName": "Menlo",
             "fontSize": 8.0,
             "terminalCornerRadius": 5.0,
@@ -132,9 +133,13 @@ final class Settings {
         get { d.string(forKey: "terminalTitle") ?? "my_desktop.exe" }
         set { d.set(newValue, forKey: "terminalTitle"); notify() }
     }
-    var terminalTitleHighlightColor: NSColor {
+    var promptUserHostHighlightColor: NSColor {
         get { color("terminalTitleHighlight", fallback: .green) }
         set { setColor(newValue, prefix: "terminalTitleHighlight") }
+    }
+    var promptUserHostHighlight: Bool {
+        get { d.bool(forKey: "promptUserHostHighlight") }
+        set { d.set(newValue, forKey: "promptUserHostHighlight"); notify() }
     }
     var fontName: String {
         get { d.string(forKey: "fontName") ?? "Menlo" }

@@ -21,6 +21,7 @@ final class SettingsWindowController: NSObject {
     private let terminalLineSpacing = NSSlider(value: 0, minValue: -3, maxValue: 8, target: nil, action: nil)
     private let terminalCharacterSpacing = NSSlider(value: 0, minValue: -3, maxValue: 4, target: nil, action: nil)
     private let terminalTitleHighlightWell = NSColorWell()
+    private let promptHighlightCheck = NSButton(checkboxWithTitle: "Highlight prompt user@host", target: nil, action: nil)
     private let convertCheck = NSButton(checkboxWithTitle: "Convert to ASCII", target: nil, action: nil)
     private let invertCheck = NSButton(checkboxWithTitle: "Invert", target: nil, action: nil)
     private let subjectDetectionCheck = NSButton(checkboxWithTitle: "Subject detection (isolate main subject)", target: nil, action: nil)
@@ -121,6 +122,7 @@ final class SettingsWindowController: NSObject {
         terminalLineSpacing.target = self; terminalLineSpacing.action = #selector(changed)
         terminalCharacterSpacing.target = self; terminalCharacterSpacing.action = #selector(changed)
         terminalTitleHighlightWell.target = self; terminalTitleHighlightWell.action = #selector(changed)
+        promptHighlightCheck.target = self; promptHighlightCheck.action = #selector(changed)
         for c in [invertCheck, subjectDetectionCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
             c.target = self; c.action = #selector(changed)
         }
@@ -155,7 +157,8 @@ final class SettingsWindowController: NSObject {
             ]),
             ("Terminal", [
                 row("Terminal title", titleField),
-                row("Title highlight", terminalTitleHighlightWell),
+                row("Prompt user@host color", terminalTitleHighlightWell),
+                row("", promptHighlightCheck),
                 row("", clearBtn),
                 row("", showCheck),
                 row("", rememberCheck),
@@ -229,7 +232,8 @@ final class SettingsWindowController: NSObject {
         terminalFontWeightPopup.selectItem(withTitle: s.terminalFontWeight.rawValue)
         terminalLineSpacing.doubleValue = s.terminalLineSpacing
         terminalCharacterSpacing.doubleValue = s.terminalCharacterSpacing
-        terminalTitleHighlightWell.color = s.terminalTitleHighlightColor
+        terminalTitleHighlightWell.color = s.promptUserHostHighlightColor
+        promptHighlightCheck.state = s.promptUserHostHighlight ? .on : .off
         convertCheck.state = s.convertToASCII ? .on : .off
         invertCheck.state = s.invert ? .on : .off
         subjectDetectionCheck.state = s.subjectDetection ? .on : .off
@@ -311,7 +315,8 @@ final class SettingsWindowController: NSObject {
         if let t = terminalFontWeightPopup.titleOfSelectedItem, let v = TerminalFontWeight(rawValue: t) { s.terminalFontWeight = v }
         s.terminalLineSpacing = terminalLineSpacing.doubleValue
         s.terminalCharacterSpacing = terminalCharacterSpacing.doubleValue
-        s.terminalTitleHighlightColor = terminalTitleHighlightWell.color
+        s.promptUserHostHighlightColor = terminalTitleHighlightWell.color
+        s.promptUserHostHighlight = promptHighlightCheck.state == .on
         s.convertToASCII = convertCheck.state == .on
         s.invert = invertCheck.state == .on
         s.subjectDetection = subjectDetectionCheck.state == .on

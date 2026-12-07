@@ -10,6 +10,10 @@ final class TitleBarView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
 
+    override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         let c = Settings.shared.terminalTextColor
         let border = Settings.shared.terminalBorderColor
@@ -26,10 +30,6 @@ final class TitleBarView: NSView {
         let titleX: CGFloat = settings.terminalButtonStyle == .trafficLights
             ? 20 + CGFloat(settings.terminalButtonSize) * 3 + max(3, CGFloat(settings.terminalButtonSize) * 0.2) * 2
             : 10
-        let highlight = Settings.shared.terminalTitleHighlightColor
-        let pillRect = NSRect(x: titleX - 6, y: (bounds.height - h) / 2 - 2, width: str.size().width + 12, height: h + 4)
-        highlight.withAlphaComponent(0.24).setFill()
-        NSBezierPath(roundedRect: pillRect, xRadius: 5, yRadius: 5).fill()
         str.draw(at: NSPoint(x: titleX, y: (bounds.height - h) / 2))
 
         // Decorative only: styles change appearance, never window behavior.
@@ -108,6 +108,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = .clear
         window.hasShadow = false
         window.isMovableByWindowBackground = false
+        window.ignoresMouseEvents = false
+        window.acceptsMouseMovedEvents = true
         window.minSize = NSSize(width: 300, height: 160)
         window.isReleasedWhenClosed = false
 

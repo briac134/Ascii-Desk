@@ -8,7 +8,7 @@ import AppKit
 final class TerminalView: NSView {
 
     // Terminal buffer
-    struct Cell { var ch: Character = " "; var fg: NSColor? = nil; var bg: NSColor? = nil; var bold = false; var reversed = false }
+    struct Cell { var ch: Character = " "; var fg: NSColor? = nil; var bg: NSColor? = nil; var bold = false; var italic = false; var underline = false; var reversed = false }
 
     private(set) var cols = 80
     private(set) var rows = 24
@@ -18,12 +18,18 @@ final class TerminalView: NSView {
     private var currentFG: NSColor? = nil
     private var currentBG: NSColor? = nil
     private var currentBold = false
+    private var currentItalic = false
+    private var currentUnderline = false
     private var currentReverse = false
     private var escapeState = 0 // 0 none, 1 ESC, 2 CSI, 3 OSC
     private var csiParams = ""
     private var utf8Pending: [UInt8] = []
     private var scrollTop = 0
     private var scrollBottom = 23
+    private var savedCursor: (x: Int, y: Int)?
+    private var primaryBuffer: [[Cell]]?
+    private var primaryCursor: (x: Int, y: Int)?
+    private var cursorVisible = true
 
     private let session = PTYSession()
     private var cellW: CGFloat = 7
@@ -138,6 +144,12 @@ final class TerminalView: NSView {
         buffer.insert(blankRow(), at: scrollBottom)
     }
 
+    private func scrollDown() {
+        guard scrollTop >= 0, scrollBottom < rows, scrollTop <= scrollBottom else { return }
+        buffer.remove(at: scrollBottom)
+        buffer.insert(blankRow(), at: scrollTop)
+    }
+
     private func newline() {
         if cursorY == scrollBottom { scrollUp() }
         else if cursorY < rows - 1 { cursorY += 1 }
@@ -157,7 +169,23 @@ final class TerminalView: NSView {
         case 1:
             if b == 0x5B { escapeState = 2; csiParams = "" }
             else if b == 0x5D { escapeState = 3 }
-            else { escapeState = 0 }
+            else if (0x20...0x2F).contains(b) { escapeState = 4 } // ESC intermediate (e.g. charset)
+            else {
+                switch b {
+                case 0x37: savedCursor = (cursorX, cursorY) // ESC 7
+                case 0x38: if let savedCursor { cursorX = savedCursor.x; cursorY = savedCursor.y } // ESC 8
+                case 0x44: newline() // IND
+                case 0x45: cursorX = 0; newline() // NEL
+                case 0x4D: // RI
+                    if cursorY == scrollTop { scrollDown() } else { cursorY = max(0, cursorY - 1) }
+                case 0x63: resetBuffer() // RIS
+                default: break // includes charset selectors such as ESC ( B
+                }
+                escapeState = 0
+            }
+            return
+        case 4: // Consume the final byte of ESC intermediate sequences like ESC ( B.
+            escapeState = 0
             return
         case 2:
             if (0x30...0x3F).contains(b) { csiParams.append(Character(UnicodeScalar(b))); return }
@@ -192,11 +220,12 @@ final class TerminalView: NSView {
 
     private func put(_ ch: Character) {
         if cursorX >= cols { cursorX = 0; newline() }
-        buffer[cursorY][cursorX] = Cell(ch: ch, fg: currentFG, bg: currentBG, bold: currentBold, reversed: currentReverse)
+        buffer[cursorY][cursorX] = Cell(ch: ch, fg: currentFG, bg: currentBG, bold: currentBold, italic: currentItalic, underline: currentUnderline, reversed: currentReverse)
         cursorX += 1
     }
 
     private func executeCSI(_ cmd: Character) {
+        let privateMode = csiParams.contains("?")
         let raw = csiParams.replacingOccurrences(of: "?", with: "")
         let p = Array(raw.split(separator: ";", omittingEmptySubsequences: false).prefix(16).map { min(10_000, max(0, Int($0) ?? 0)) })
         func n(_ i: Int, _ d: Int = 1) -> Int { (i < p.count && p[i] != 0) ? p[i] : d }
@@ -215,6 +244,27 @@ final class TerminalView: NSView {
             let top = max(0, min(rows - 1, n(0) - 1))
             let bottom = max(top, min(rows - 1, n(1, rows) - 1))
             scrollTop = top; scrollBottom = bottom; cursorX = 0; cursorY = top
+        case "L":
+            guard cursorY >= scrollTop && cursorY <= scrollBottom else { break }
+            for _ in 0..<min(n(0), rows) { buffer.remove(at: scrollBottom); buffer.insert(blankRow(), at: cursorY) }
+        case "M":
+            guard cursorY >= scrollTop && cursorY <= scrollBottom else { break }
+            for _ in 0..<min(n(0), rows) { buffer.remove(at: cursorY); buffer.insert(blankRow(), at: scrollBottom) }
+        case "S": for _ in 0..<min(n(0), rows) { scrollUp() }
+        case "T": for _ in 0..<min(n(0), rows) { scrollDown() }
+        case "s": savedCursor = (cursorX, cursorY)
+        case "u": if let savedCursor { cursorX = savedCursor.x; cursorY = savedCursor.y }
+        case "h", "l":
+            if privateMode {
+                let enable = cmd == "h"
+                for mode in p {
+                    switch mode {
+                    case 25: cursorVisible = enable
+                    case 47, 1047, 1049: setAlternateScreen(enable, clear: mode != 47)
+                    default: break // mouse modes and application cursor mode are not rendered
+                    }
+                }
+            }
         case "J":
             let m = p.first ?? 0
             let cx = min(cursorX, cols - 1)
@@ -251,14 +301,34 @@ final class TerminalView: NSView {
         }
     }
 
+    private func setAlternateScreen(_ enabled: Bool, clear: Bool) {
+        if enabled {
+            if primaryBuffer == nil {
+                primaryBuffer = buffer
+                primaryCursor = (cursorX, cursorY)
+            }
+            if clear { resetBuffer() }
+        } else if let saved = primaryBuffer {
+            buffer = saved
+            if let position = primaryCursor { cursorX = position.x; cursorY = position.y }
+            primaryBuffer = nil
+            primaryCursor = nil
+        }
+    }
+
     private func applySGR(_ p: [Int]) {
         var i = 0
         while i < p.count {
             let v = p[i]
             switch v {
-            case 0: currentFG = nil; currentBG = nil; currentBold = false; currentReverse = false
+            case 0: currentFG = nil; currentBG = nil; currentBold = false; currentItalic = false; currentUnderline = false; currentReverse = false
             case 1: currentBold = true
-            case 22: currentBold = false
+            case 2: currentBold = false // dim is approximated as regular weight
+            case 21, 22: currentBold = false
+            case 3: currentItalic = true
+            case 23: currentItalic = false
+            case 4: currentUnderline = true
+            case 24: currentUnderline = false
             case 7: currentReverse = true
             case 27: currentReverse = false
             case 39: currentFG = nil
@@ -308,6 +378,25 @@ final class TerminalView: NSView {
         return NSColor(calibratedRed: lv(k / 36), green: lv((k / 6) % 6), blue: lv(k % 6), alpha: 1)
     }
 
+    private func promptUserHostLength(in row: [Cell]) -> Int {
+        var length = 0
+        var atCount = 0
+        var hostHasCharacter = false
+        for cell in row {
+            let character = cell.ch
+            if character == "@" {
+                atCount += 1
+                if atCount > 1 || length == 0 { return 0 }
+            } else if character.isLetter || character.isNumber || character == "." || character == "_" || character == "-" {
+                length += 1
+                if atCount == 1 { hostHasCharacter = true }
+            } else {
+                break
+            }
+        }
+        return atCount == 1 && hostHasCharacter ? length + 1 : 0
+    }
+
     // MARK: Drawing
 
     /// Focus effect intentionally lives in this view instead of relying on
@@ -345,17 +434,27 @@ final class TerminalView: NSView {
         let lastRow = min(rows - 1, Int((dirtyRect.maxY - inset) / max(1, cellH)))
         if firstCol <= lastCol && firstRow <= lastRow {
             for y in firstRow...lastRow {
+                let promptLength = s.promptUserHostHighlight ? promptUserHostLength(in: buffer[y]) : 0
                 for x in firstCol...lastCol {
                     let c = buffer[y][x]
                     let selected = isSelected(row: y, col: x)
-                    if c.ch == " " && !selected && c.bg == nil { continue }
+                    let isPromptUserHost = x < promptLength
+                    let cellRect = NSRect(x: inset + CGFloat(x) * cellW, y: inset + CGFloat(y) * cellH, width: cellW, height: cellH)
+                    if c.ch == " " && !selected && c.bg == nil && !isPromptUserHost { continue }
                     let showANSI = window?.isKeyWindow ?? false
-                    let normalFG = showANSI ? (c.fg ?? color) : color
+                    let baseFG = showANSI ? (c.fg ?? color) : color
+                    let normalFG = (showANSI && c.bold && c.fg != nil)
+                        ? (baseFG.blended(withFraction: 0.22, of: .white) ?? baseFG)
+                        : baseFG
                     let normalBG = showANSI ? c.bg : nil
                     let bg = showANSI && c.reversed ? (c.fg ?? color) : normalBG
                     if let background = bg {
                         background.setFill()
-                        NSRect(x: inset + CGFloat(x) * cellW, y: inset + CGFloat(y) * cellH, width: cellW, height: cellH).fill()
+                        cellRect.fill()
+                    }
+                    if isPromptUserHost {
+                        s.promptUserHostHighlightColor.withAlphaComponent(0.34).setFill()
+                        cellRect.fill()
                     }
                     var effectiveFG = showANSI && c.reversed ? (normalBG ?? NSColor.black) : normalFG
                     if selected {
@@ -363,11 +462,15 @@ final class TerminalView: NSView {
                         NSRect(x: inset + CGFloat(x) * cellW, y: inset + CGFloat(y) * cellH, width: cellW, height: cellH).fill()
                         effectiveFG = NSColor.selectedTextColor
                     }
-                    let attrs: [NSAttributedString.Key: Any] = [
-                        .font: termFont(bold: c.bold),
+                    let font = c.italic
+                        ? NSFontManager.shared.convert(termFont(bold: c.bold), toHaveTrait: .italicFontMask)
+                        : termFont(bold: c.bold)
+                    var attrs: [NSAttributedString.Key: Any] = [
+                        .font: font,
                         .foregroundColor: effectiveFG,
                         .kern: CGFloat(s.terminalCharacterSpacing)
                     ]
+                    if c.underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
                     String(c.ch).draw(at: NSPoint(x: inset + CGFloat(x) * cellW,
                                                   y: inset + CGFloat(y) * cellH), withAttributes: attrs)
                 }
@@ -377,7 +480,7 @@ final class TerminalView: NSView {
         // 3. Cursor
         let cursorRect = NSRect(x: inset + CGFloat(cursorX) * cellW, y: inset + CGFloat(cursorY) * cellH,
                                 width: cellW, height: cellH)
-        if blink && dirtyRect.intersects(cursorRect) {
+        if cursorVisible && blink && dirtyRect.intersects(cursorRect) {
             color.setFill()
             cursorRect.fill()
         }

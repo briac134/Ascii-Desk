@@ -14,7 +14,7 @@ background level are adjustable independently in Settings.
 - Draggable, resizable terminal with a crisp retro outline, title-bar divider and rounded corners; border color and corner radius (0–40 pt) are customizable in Settings. Header buttons are decorative (non-functional) and can use Classic ASCII, Mac traffic lights, Minimal, Square or Round Windows-like styling, or be hidden; their size is adjustable. Terminal font weight and line/character spacing are also adjustable live without changing the terminal grid alignment. Focus activates an adjustable compositor blur where available and a deterministic intensity-scaled dark veil for readability; the ASCII grid is cached and reused while moving the terminal.
 - Several styles and animations: static, flicker, glitch, mouse ripple
 - Menu bar app, hidden from the Dock
-- Settings are organized into scrollable Wallpaper, Terminal, Font, and Window tabs. They retain live updates for the title, independent ASCII font and size, terminal header size, decorative header-button style and size, terminal font weight and line/character spacing, corner radius, independent text, terminal tint, filter, wallpaper and ASCII colors, terminal backdrop opacity, subject detection and strict mask threshold, interactive crop selection, style, animation, source image/conversion, terminal visibility, and remembered position
+- Settings are organized into scrollable Wallpaper, Terminal, Font, and Window tabs. They retain live updates for the title, independent ASCII font and size, terminal header size, decorative header-button style and size, terminal font weight and line/character spacing, corner radius, independent text, terminal tint, filter, wallpaper and ASCII colors, prompt user@host highlight color and enable toggle, terminal backdrop opacity, subject detection and strict mask threshold, interactive crop selection, style, animation, source image/conversion, terminal visibility, and remembered position
 - "Clear terminal" from the menu bar, the settings window, or ⌘K
 
 ## Requirements
@@ -66,7 +66,7 @@ Launch the app; a `>_` icon appears in the menu bar.
 - The built-in terminal emulator covers common VT100/ANSI sequences (cursor movement, colors,
   erase). Full-screen apps such as `vim` or `htop` may render imperfectly.
 - No scrollback buffer yet.
-- ANSI colors use the standard color palette; while the terminal is unfocused text is shown in the configured terminal text color.
+- ANSI colors are shown while the terminal is focused; while unfocused, text is shown in the configured terminal text color. The optional prompt highlight targets the current `user@short-host` prefix when it begins a terminal row.
 
 ## Roadmap
 
