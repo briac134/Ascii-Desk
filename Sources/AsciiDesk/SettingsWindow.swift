@@ -15,6 +15,11 @@ final class SettingsWindowController: NSObject {
     private let terminalOpacity = NSSlider(value: 0.78, minValue: 0.25, maxValue: 1, target: nil, action: nil)
     private let terminalCornerRadius = NSSlider(value: 5, minValue: 0, maxValue: 40, target: nil, action: nil)
     private let terminalTitleFontSize = NSSlider(value: 12, minValue: 8, maxValue: 32, target: nil, action: nil)
+    private let terminalButtonStylePopup = NSPopUpButton()
+    private let terminalButtonSize = NSSlider(value: 20, minValue: 8, maxValue: 32, target: nil, action: nil)
+    private let terminalFontWeightPopup = NSPopUpButton()
+    private let terminalLineSpacing = NSSlider(value: 0, minValue: 0, maxValue: 8, target: nil, action: nil)
+    private let terminalCharacterSpacing = NSSlider(value: 0, minValue: 0, maxValue: 4, target: nil, action: nil)
     private let convertCheck = NSButton(checkboxWithTitle: "Convert to ASCII", target: nil, action: nil)
     private let invertCheck = NSButton(checkboxWithTitle: "Invert", target: nil, action: nil)
     private let subjectDetectionCheck = NSButton(checkboxWithTitle: "Subject detection (isolate main subject)", target: nil, action: nil)
@@ -69,6 +74,8 @@ final class SettingsWindowController: NSObject {
         fontPopup.addItems(withTitles: available)
         stylePopup.addItems(withTitles: AsciiStyle.allCases.map { $0.rawValue })
         animPopup.addItems(withTitles: AnimationMode.allCases.map { $0.rawValue })
+        terminalButtonStylePopup.addItems(withTitles: TerminalButtonStyle.allCases.map { $0.rawValue })
+        terminalFontWeightPopup.addItems(withTitles: TerminalFontWeight.allCases.map { $0.rawValue })
 
         titleField.widthAnchor.constraint(equalToConstant: 220).isActive = true
         sizeField.widthAnchor.constraint(equalToConstant: 60).isActive = true
@@ -81,6 +88,9 @@ final class SettingsWindowController: NSObject {
         terminalOpacity.widthAnchor.constraint(equalToConstant: 220).isActive = true
         terminalCornerRadius.widthAnchor.constraint(equalToConstant: 220).isActive = true
         terminalTitleFontSize.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        terminalButtonSize.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        terminalLineSpacing.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        terminalCharacterSpacing.widthAnchor.constraint(equalToConstant: 220).isActive = true
         blurSlider.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
         let chooseImage = NSButton(title: "Choose source image…", target: self, action: #selector(pickImage))
@@ -99,13 +109,16 @@ final class SettingsWindowController: NSObject {
         let clearBtn = NSButton(title: "Clear terminal content", target: self, action: #selector(clearAction))
 
         for c in [titleField] { c.target = self; c.action = #selector(changed) }
-        for p in [fontPopup, stylePopup, animPopup] { p.target = self; p.action = #selector(changed) }
+        for p in [fontPopup, stylePopup, animPopup, terminalButtonStylePopup, terminalFontWeightPopup] { p.target = self; p.action = #selector(changed) }
         sizeField.target = self; sizeField.action = #selector(changed)
         contrast.target = self; contrast.action = #selector(changed)
         subjectMaskThreshold.target = self; subjectMaskThreshold.action = #selector(changed)
         terminalOpacity.target = self; terminalOpacity.action = #selector(changed)
         terminalCornerRadius.target = self; terminalCornerRadius.action = #selector(changed)
         terminalTitleFontSize.target = self; terminalTitleFontSize.action = #selector(changed)
+        terminalButtonSize.target = self; terminalButtonSize.action = #selector(changed)
+        terminalLineSpacing.target = self; terminalLineSpacing.action = #selector(changed)
+        terminalCharacterSpacing.target = self; terminalCharacterSpacing.action = #selector(changed)
         for c in [invertCheck, subjectDetectionCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
             c.target = self; c.action = #selector(changed)
         }
@@ -130,6 +143,11 @@ final class SettingsWindowController: NSObject {
             row("Font", fontPopup),
             row("Font size", sizeField),
             row("Terminal header size", terminalTitleFontSize),
+            row("Header button style", terminalButtonStylePopup),
+            row("Header button size", terminalButtonSize),
+            row("Terminal text weight", terminalFontWeightPopup),
+            row("Terminal line spacing", terminalLineSpacing),
+            row("Terminal character spacing", terminalCharacterSpacing),
             row("Terminal corner radius", terminalCornerRadius),
             row("ASCII style", stylePopup),
             row("Animation", animPopup),
@@ -178,6 +196,11 @@ final class SettingsWindowController: NSObject {
         terminalOpacity.doubleValue = s.terminalBackgroundOpacity
         terminalCornerRadius.doubleValue = s.terminalCornerRadius
         terminalTitleFontSize.doubleValue = s.terminalTitleFontSize
+        terminalButtonStylePopup.selectItem(withTitle: s.terminalButtonStyle.rawValue)
+        terminalButtonSize.doubleValue = s.terminalButtonSize
+        terminalFontWeightPopup.selectItem(withTitle: s.terminalFontWeight.rawValue)
+        terminalLineSpacing.doubleValue = s.terminalLineSpacing
+        terminalCharacterSpacing.doubleValue = s.terminalCharacterSpacing
         convertCheck.state = s.convertToASCII ? .on : .off
         invertCheck.state = s.invert ? .on : .off
         subjectDetectionCheck.state = s.subjectDetection ? .on : .off
@@ -254,6 +277,11 @@ final class SettingsWindowController: NSObject {
         s.terminalBackgroundOpacity = terminalOpacity.doubleValue
         s.terminalCornerRadius = terminalCornerRadius.doubleValue
         s.terminalTitleFontSize = terminalTitleFontSize.doubleValue
+        if let t = terminalButtonStylePopup.titleOfSelectedItem, let v = TerminalButtonStyle(rawValue: t) { s.terminalButtonStyle = v }
+        s.terminalButtonSize = terminalButtonSize.doubleValue
+        if let t = terminalFontWeightPopup.titleOfSelectedItem, let v = TerminalFontWeight(rawValue: t) { s.terminalFontWeight = v }
+        s.terminalLineSpacing = terminalLineSpacing.doubleValue
+        s.terminalCharacterSpacing = terminalCharacterSpacing.doubleValue
         s.convertToASCII = convertCheck.state == .on
         s.invert = invertCheck.state == .on
         s.subjectDetection = subjectDetectionCheck.state == .on

@@ -16,6 +16,31 @@ enum AsciiStyle: String, CaseIterable {
     }
 }
 
+enum TerminalButtonStyle: String, CaseIterable {
+    case classicASCII = "Classic ASCII"
+    case trafficLights = "Mac traffic lights"
+    case minimal = "Minimal"
+    case square = "Square Windows-like"
+    case round = "Round Windows-like"
+    case none = "None"
+}
+
+enum TerminalFontWeight: String, CaseIterable {
+    case light = "Light"
+    case regular = "Regular"
+    case medium = "Medium"
+    case bold = "Bold"
+
+    var fontManagerWeight: Int {
+        switch self {
+        case .light: return 2
+        case .regular: return 5
+        case .medium: return 7
+        case .bold: return 9
+        }
+    }
+}
+
 enum AnimationMode: String, CaseIterable {
     case none = "Static"
     case flicker = "Flicker"
@@ -67,6 +92,11 @@ final class Settings {
             "fontSize": 8.0,
             "terminalCornerRadius": 5.0,
             "terminalTitleFontSize": 12.0,
+            "terminalButtonStyle": TerminalButtonStyle.classicASCII.rawValue,
+            "terminalButtonSize": 20.0,
+            "terminalFontWeight": TerminalFontWeight.regular.rawValue,
+            "terminalLineSpacing": 0.0,
+            "terminalCharacterSpacing": 0.0,
             "style": AsciiStyle.classic.rawValue,
             "animation": AnimationMode.none.rawValue,
             "invert": false,
@@ -116,6 +146,26 @@ final class Settings {
     var terminalTitleFontSize: Double {
         get { d.double(forKey: "terminalTitleFontSize") }
         set { d.set(min(32, max(8, newValue)), forKey: "terminalTitleFontSize"); notify() }
+    }
+    var terminalButtonStyle: TerminalButtonStyle {
+        get { TerminalButtonStyle(rawValue: d.string(forKey: "terminalButtonStyle") ?? "") ?? .classicASCII }
+        set { d.set(newValue.rawValue, forKey: "terminalButtonStyle"); notify() }
+    }
+    var terminalButtonSize: Double {
+        get { d.double(forKey: "terminalButtonSize") }
+        set { d.set(min(32, max(8, newValue)), forKey: "terminalButtonSize"); notify() }
+    }
+    var terminalFontWeight: TerminalFontWeight {
+        get { TerminalFontWeight(rawValue: d.string(forKey: "terminalFontWeight") ?? "") ?? .regular }
+        set { d.set(newValue.rawValue, forKey: "terminalFontWeight"); notify() }
+    }
+    var terminalLineSpacing: Double {
+        get { d.double(forKey: "terminalLineSpacing") }
+        set { d.set(min(8, max(0, newValue)), forKey: "terminalLineSpacing"); notify() }
+    }
+    var terminalCharacterSpacing: Double {
+        get { d.double(forKey: "terminalCharacterSpacing") }
+        set { d.set(min(4, max(0, newValue)), forKey: "terminalCharacterSpacing"); notify() }
     }
     var style: AsciiStyle {
         get { let raw = d.string(forKey: "style") ?? ""; return AsciiStyle(rawValue: raw) ?? (raw == "Outline" ? .silhouette : .classic) }

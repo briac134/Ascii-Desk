@@ -23,18 +23,51 @@ final class TitleBarView: NSView {
         let f = NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
         let str = NSAttributedString(string: title, attributes: [.font: f, .foregroundColor: c])
         let h = str.size().height
-        str.draw(at: NSPoint(x: 10, y: (bounds.height - h) / 2))
+        let titleX: CGFloat = settings.terminalButtonStyle == .trafficLights
+            ? 20 + CGFloat(settings.terminalButtonSize) * 3 + max(3, CGFloat(settings.terminalButtonSize) * 0.2) * 2
+            : 10
+        str.draw(at: NSPoint(x: titleX, y: (bounds.height - h) / 2))
 
-        // Decorative, non-functional buttons
-        let size: CGFloat = 20
-        var x = bounds.width - 8 - size * 3 - 8
-        for symbol in ["_", "□", "X"] {
-            let r = NSRect(x: x, y: (bounds.height - size) / 2, width: size, height: size)
-            c.setFill(); r.fill()
-            let a = NSAttributedString(string: symbol, attributes: [.font: f, .foregroundColor: NSColor.black])
-            let sz = a.size()
-            a.draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2))
-            x += size + 4
+        // Decorative only: styles change appearance, never window behavior.
+        let buttonStyle = settings.terminalButtonStyle
+        if buttonStyle != .none {
+            let size = CGFloat(settings.terminalButtonSize)
+            let gap = max(3, size * 0.2)
+            let leftAligned = buttonStyle == .trafficLights
+            let totalWidth = size * 3 + gap * 2
+            var x = leftAligned ? 10 : bounds.width - 8 - totalWidth
+            let symbols: [String] = buttonStyle == .minimal ? ["_", "O", "X"] : ["_", "□", "X"]
+            for index in 0..<3 {
+                let r = NSRect(x: x, y: (bounds.height - size) / 2, width: size, height: size)
+                switch buttonStyle {
+                case .trafficLights:
+                    let colors: [NSColor] = [.systemRed, .systemYellow, .systemGreen]
+                    colors[index].setFill()
+                    NSBezierPath(ovalIn: r.insetBy(dx: size * 0.16, dy: size * 0.16)).fill()
+                case .classicASCII:
+                    let glyph = "[ \(symbols[index]) ]"
+                    let a = NSAttributedString(string: glyph, attributes: [.font: NSFont.monospacedSystemFont(ofSize: max(8, size * 0.56), weight: .regular), .foregroundColor: c])
+                    let glyphSize = a.size()
+                    a.draw(at: NSPoint(x: r.midX - glyphSize.width / 2, y: r.midY - glyphSize.height / 2))
+                case .minimal:
+                    let a = NSAttributedString(string: symbols[index], attributes: [.font: NSFont.monospacedSystemFont(ofSize: max(8, size * 0.7), weight: .regular), .foregroundColor: c])
+                    let glyphSize = a.size()
+                    a.draw(at: NSPoint(x: r.midX - glyphSize.width / 2, y: r.midY - glyphSize.height / 2))
+                case .square, .round:
+                    c.withAlphaComponent(0.18).setFill()
+                    if buttonStyle == .square {
+                        NSBezierPath(rect: r.insetBy(dx: 1, dy: 1)).fill()
+                    } else {
+                        NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1)).fill()
+                    }
+                    let a = NSAttributedString(string: symbols[index], attributes: [.font: NSFont.monospacedSystemFont(ofSize: max(8, size * 0.58), weight: .regular), .foregroundColor: c])
+                    let glyphSize = a.size()
+                    a.draw(at: NSPoint(x: r.midX - glyphSize.width / 2, y: r.midY - glyphSize.height / 2))
+                case .none:
+                    break
+                }
+                x += size + gap
+            }
         }
         border.setStroke()
         let p = NSBezierPath()

@@ -63,13 +63,25 @@ final class TerminalView: NSView {
         let s = Settings.shared
         let size = max(10, CGFloat(s.fontSize) + 4)
         let base = NSFont(name: s.fontName, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        return bold ? NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask) : base
+        let weight: CGFloat
+        switch s.terminalFontWeight {
+        case .light: weight = -0.4
+        case .regular: weight = 0.0
+        case .medium: weight = 0.23
+        case .bold: weight = 0.4
+        }
+        let descriptor = base.fontDescriptor.addingAttributes([
+            .traits: [NSFontDescriptor.TraitKey.weight: NSNumber(value: Double(weight))]
+        ])
+        let weighted = NSFont(descriptor: descriptor, size: size) ?? base
+        return bold ? NSFontManager.shared.convert(weighted, toHaveTrait: .boldFontMask) : weighted
     }
 
     private func recomputeMetrics() {
         let f = termFont()
-        cellW = ceil(f.maximumAdvancement.width)
-        cellH = ceil(f.ascender - f.descender + f.leading)
+        let settings = Settings.shared
+        cellW = ceil(f.maximumAdvancement.width + CGFloat(settings.terminalCharacterSpacing))
+        cellH = ceil(f.ascender - f.descender + f.leading + CGFloat(settings.terminalLineSpacing))
     }
 
     override func layout() {
@@ -316,7 +328,8 @@ final class TerminalView: NSView {
                     if c.ch == " " { continue }
                     let attrs: [NSAttributedString.Key: Any] = [
                         .font: termFont(bold: c.bold),
-                        .foregroundColor: (c.fg ?? color)
+                        .foregroundColor: (c.fg ?? color),
+                        .kern: CGFloat(s.terminalCharacterSpacing)
                     ]
                     String(c.ch).draw(at: NSPoint(x: inset + CGFloat(x) * cellW,
                                                   y: inset + CGFloat(y) * cellH), withAttributes: attrs)
