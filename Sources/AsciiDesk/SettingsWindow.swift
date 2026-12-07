@@ -15,12 +15,13 @@ final class SettingsWindowController: NSObject {
     private let terminalOpacity = NSSlider(value: 0.78, minValue: 0.25, maxValue: 1, target: nil, action: nil)
     private let convertCheck = NSButton(checkboxWithTitle: "Convert to ASCII", target: nil, action: nil)
     private let invertCheck = NSButton(checkboxWithTitle: "Invert", target: nil, action: nil)
-    private let silhouetteCheck = NSButton(checkboxWithTitle: "Silhouette detection", target: nil, action: nil)
+    private let silhouetteCheck = NSButton(checkboxWithTitle: "Subject Detection (isolate main subject)", target: nil, action: nil)
     private let showCheck = NSButton(checkboxWithTitle: "Show terminal window", target: nil, action: nil)
     private let rememberCheck = NSButton(checkboxWithTitle: "Remember terminal position", target: nil, action: nil)
     private let scanCheck = NSButton(checkboxWithTitle: "CRT scanlines", target: nil, action: nil)
     private let colorWell = NSColorWell()
     private let terminalTintWell = NSColorWell()
+    private let terminalBorderWell = NSColorWell()
     private let filterColorWell = NSColorWell()
     private let wallpaperColorWell = NSColorWell()
     private let blurSlider = NSSlider(value: 0.55, minValue: 0, maxValue: 1, target: nil, action: nil)
@@ -66,7 +67,7 @@ final class SettingsWindowController: NSObject {
         titleField.widthAnchor.constraint(equalToConstant: 220).isActive = true
         sizeField.widthAnchor.constraint(equalToConstant: 60).isActive = true
         contrast.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        for well in [colorWell, terminalTintWell, filterColorWell, wallpaperColorWell, asciiColorWell] {
+        for well in [colorWell, terminalTintWell, terminalBorderWell, filterColorWell, wallpaperColorWell, asciiColorWell] {
             well.widthAnchor.constraint(equalToConstant: 60).isActive = true
         }
         background.widthAnchor.constraint(equalToConstant: 220).isActive = true
@@ -91,6 +92,7 @@ final class SettingsWindowController: NSObject {
         colorWell.target = self; colorWell.action = #selector(changed)
         asciiColorWell.target = self; asciiColorWell.action = #selector(changed)
         terminalTintWell.target = self; terminalTintWell.action = #selector(changed)
+        terminalBorderWell.target = self; terminalBorderWell.action = #selector(changed)
         filterColorWell.target = self; filterColorWell.action = #selector(changed)
         wallpaperColorWell.target = self; wallpaperColorWell.action = #selector(changed)
         blurSlider.target = self; blurSlider.action = #selector(changed)
@@ -107,6 +109,7 @@ final class SettingsWindowController: NSObject {
             row("Terminal backdrop opacity", terminalOpacity),
             row("Terminal text color", colorWell),
             row("Terminal tint", terminalTintWell),
+            row("Terminal border color", terminalBorderWell),
             row("Filter color", filterColorWell),
             row("Wallpaper ASCII color", asciiColorWell),
             row("Wallpaper background color", wallpaperColorWell),
@@ -154,6 +157,7 @@ final class SettingsWindowController: NSObject {
         rememberCheck.state = s.rememberPosition ? .on : .off
         colorWell.color = s.terminalTextColor
         terminalTintWell.color = s.terminalTintColor
+        terminalBorderWell.color = s.terminalBorderColor
         filterColorWell.color = s.filterColor
         wallpaperColorWell.color = s.wallpaperColor
         blurSlider.doubleValue = s.blurIntensity
@@ -180,6 +184,7 @@ final class SettingsWindowController: NSObject {
         if !s.rememberPosition { s.savedTerminalFrame = nil }
         s.terminalTextColor = colorWell.color
         s.terminalTintColor = terminalTintWell.color
+        s.terminalBorderColor = terminalBorderWell.color
         s.filterColor = filterColorWell.color
         s.wallpaperColor = wallpaperColorWell.color
         s.blurIntensity = blurSlider.doubleValue

@@ -8,10 +8,10 @@ background level are adjustable independently in Settings.
 ## Features
 
 - Wallpaper can show imported images as-is or convert them to ASCII (conversion is enabled by default); image upload offers a screen-ratio crop picker
-- ASCII wallpaper generated from any source image, with aspect-correct rendering, subject-only silhouette detection, contrast and invert
+- ASCII wallpaper generated from any source image, with aspect-correct rendering, contrast and invert; optional subject isolation uses Apple's Vision foreground-instance mask (macOS 14+), person segmentation (macOS 12+), then saliency and an edge-color flood-fill fallback. The isolated subject retains dense luminance detail in ASCII, with a softened mask edge.
 - Sits behind desktop icons, on every screen and every Space
 - Real shell (`$SHELL`, login mode) through a pseudo-terminal
-- Draggable, resizable terminal with customizable title and independent colors; focus activates an adjustable blur for readability (window buttons are decorative)
+- Draggable, resizable terminal with a crisp retro outline, title-bar divider and rounded corners; border color is customizable in Settings, and window buttons are decorative. Focus activates an adjustable blur for readability.
 - Several styles and animations: static, flicker, glitch, mouse ripple
 - Menu bar app, hidden from the Dock
 - Settings: title, font and size, independent text, terminal tint, filter, wallpaper and ASCII colors, terminal backdrop opacity, silhouette threshold, crop selection, style, animation, source image/conversion, terminal visibility, remembered position

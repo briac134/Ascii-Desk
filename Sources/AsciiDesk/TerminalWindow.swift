@@ -12,6 +12,7 @@ final class TitleBarView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let c = Settings.shared.terminalTextColor
+        let border = Settings.shared.terminalBorderColor
         c.withAlphaComponent(0.12).setFill()
         bounds.fill()
 
@@ -31,7 +32,7 @@ final class TitleBarView: NSView {
             a.draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2))
             x += size + 4
         }
-        c.setStroke()
+        border.setStroke()
         let p = NSBezierPath()
         p.move(to: NSPoint(x: 0, y: bounds.height - 0.5))
         p.line(to: NSPoint(x: bounds.width, y: bounds.height - 0.5))
@@ -75,7 +76,9 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
 
         container.wantsLayer = true
         container.layer?.borderWidth = 2
-        container.layer?.borderColor = s.terminalTintColor.cgColor
+        container.layer?.borderColor = s.terminalBorderColor.cgColor
+        container.layer?.cornerRadius = 5
+        container.layer?.masksToBounds = true
         window.contentView = container
 
         titleBar.title = s.terminalTitle
@@ -122,7 +125,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     @objc private func settingsChanged() {
         titleBar.title = Settings.shared.terminalTitle
         titleBar.needsDisplay = true
-        container.layer?.borderColor = Settings.shared.terminalTintColor.cgColor
+        container.layer?.borderColor = Settings.shared.terminalBorderColor.cgColor
         updateFocus(window.isKeyWindow)
         applyVisibility(makeKey: false)
     }

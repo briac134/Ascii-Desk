@@ -52,6 +52,11 @@ final class Settings {
             d.set(d.double(forKey: "terminalGreen"), forKey: "filterGreen")
             d.set(d.double(forKey: "terminalBlue"), forKey: "filterBlue")
         }
+        if stored["terminalBorderRed"] == nil {
+            d.set((stored["terminalTintRed"] as? Double) ?? 0.0, forKey: "terminalBorderRed")
+            d.set((stored["terminalTintGreen"] as? Double) ?? 1.0, forKey: "terminalBorderGreen")
+            d.set((stored["terminalTintBlue"] as? Double) ?? 0.2, forKey: "terminalBorderBlue")
+        }
         d.register(defaults: [
             "showTerminal": true,
             "rememberPosition": true,
@@ -162,6 +167,7 @@ final class Settings {
     var terminalTextColor: NSColor { get { color("terminalText", fallback: .green) } set { setColor(newValue, prefix: "terminalText") } }
     var terminalTintColor: NSColor { get { color("terminalTint", fallback: .green) } set { setColor(newValue, prefix: "terminalTint") } }
     var filterColor: NSColor { get { color("filter", fallback: .green) } set { setColor(newValue, prefix: "filter") } }
+    var terminalBorderColor: NSColor { get { color("terminalBorder", fallback: .green) } set { setColor(newValue, prefix: "terminalBorder") } }
     var wallpaperColor: NSColor { get { color("wallpaper", fallback: .green) } set { setColor(newValue, prefix: "wallpaper") } }
     var blurIntensity: Double { get { d.double(forKey: "blurIntensity") } set { d.set(min(1, max(0, newValue)), forKey: "blurIntensity"); notify() } }
     /// Normalized crop (origin at top-left); nil means full image.

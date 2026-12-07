@@ -10,6 +10,7 @@ final class AsciiWallpaperView: NSView {
     private var timer: Timer?
     private var mouseLocation = NSPoint(x: -1000, y: -1000)
     private var phase: Double = 0
+    private var rebuildToken = 0
 
     override var isFlipped: Bool { true }
 
@@ -71,13 +72,24 @@ final class AsciiWallpaperView: NSView {
         let rows = max(1, Int(bounds.height / cellSize.height))
         let cellAspect = cellSize.height / max(1, cellSize.width)
 
-        let image = sourceImage()
+        rebuildToken += 1
+        let token = rebuildToken
         guard s.convertToASCII else { grid = nil; needsDisplay = true; return }
-        grid = AsciiGenerator.generate(image: image, cols: cols, rows: rows,
-                                       style: s.style, contrast: s.contrast,
-                                       invert: s.invert, silhouetteOnly: s.silhouetteOnly,
-                                       silhouetteThreshold: s.silhouetteThreshold, cropRect: s.cropRect, cellAspect: cellAspect)
-        needsDisplay = true
+        let image = sourceImage()
+        let style = s.style, contrast = s.contrast, invert = s.invert
+        let isolate = s.silhouetteOnly, threshold = s.silhouetteThreshold
+        let crop = s.cropRect, path = s.sourceImagePath ?? "<placeholder>"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = AsciiGenerator.generate(image: image, cols: cols, rows: rows,
+                                                 style: style, contrast: contrast, invert: invert,
+                                                 silhouetteOnly: isolate, silhouetteThreshold: threshold,
+                                                 cropRect: crop, cellAspect: cellAspect, maskCacheKey: path)
+            DispatchQueue.main.async {
+                guard let self, self.rebuildToken == token else { return }
+                self.grid = result
+                self.needsDisplay = true
+            }
+        }
     }
 
     private func sourceImage() -> NSImage {
