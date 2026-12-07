@@ -17,8 +17,9 @@ final class TitleBarView: NSView {
         bounds.fill()
 
         let settings = Settings.shared
-        let base = NSFont(name: settings.fontName, size: CGFloat(settings.fontSize))
-            ?? NSFont.monospacedSystemFont(ofSize: CGFloat(settings.fontSize), weight: .regular)
+        let titleSize = CGFloat(settings.terminalTitleFontSize)
+        let base = NSFont(name: settings.fontName, size: titleSize)
+            ?? NSFont.monospacedSystemFont(ofSize: titleSize, weight: .regular)
         let f = NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
         let str = NSAttributedString(string: title, attributes: [.font: f, .foregroundColor: c])
         let h = str.size().height
@@ -80,7 +81,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         container.wantsLayer = true
         container.layer?.borderWidth = 2
         container.layer?.borderColor = s.terminalBorderColor.cgColor
-        container.layer?.cornerRadius = 5
+        container.layer?.cornerRadius = CGFloat(s.terminalCornerRadius)
         container.layer?.masksToBounds = true
         window.contentView = container
 
@@ -131,6 +132,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         titleBar.title = Settings.shared.terminalTitle
         titleBar.needsDisplay = true
         container.layer?.borderColor = Settings.shared.terminalBorderColor.cgColor
+        container.layer?.cornerRadius = CGFloat(Settings.shared.terminalCornerRadius)
         updateFocus(window.isKeyWindow)
         applyVisibility(makeKey: false)
     }

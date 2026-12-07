@@ -13,6 +13,8 @@ final class SettingsWindowController: NSObject {
     private let contrast = NSSlider(value: 1.2, minValue: 0.5, maxValue: 2.5, target: nil, action: nil)
     private let subjectMaskThreshold = NSSlider(value: 0.12, minValue: 0.02, maxValue: 0.5, target: nil, action: nil)
     private let terminalOpacity = NSSlider(value: 0.78, minValue: 0.25, maxValue: 1, target: nil, action: nil)
+    private let terminalCornerRadius = NSSlider(value: 5, minValue: 0, maxValue: 40, target: nil, action: nil)
+    private let terminalTitleFontSize = NSSlider(value: 12, minValue: 8, maxValue: 32, target: nil, action: nil)
     private let convertCheck = NSButton(checkboxWithTitle: "Convert to ASCII", target: nil, action: nil)
     private let invertCheck = NSButton(checkboxWithTitle: "Invert", target: nil, action: nil)
     private let subjectDetectionCheck = NSButton(checkboxWithTitle: "Subject detection (isolate main subject)", target: nil, action: nil)
@@ -77,6 +79,8 @@ final class SettingsWindowController: NSObject {
         background.widthAnchor.constraint(equalToConstant: 220).isActive = true
         subjectMaskThreshold.widthAnchor.constraint(equalToConstant: 220).isActive = true
         terminalOpacity.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        terminalCornerRadius.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        terminalTitleFontSize.widthAnchor.constraint(equalToConstant: 220).isActive = true
         blurSlider.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
         let chooseImage = NSButton(title: "Choose source image…", target: self, action: #selector(pickImage))
@@ -100,6 +104,8 @@ final class SettingsWindowController: NSObject {
         contrast.target = self; contrast.action = #selector(changed)
         subjectMaskThreshold.target = self; subjectMaskThreshold.action = #selector(changed)
         terminalOpacity.target = self; terminalOpacity.action = #selector(changed)
+        terminalCornerRadius.target = self; terminalCornerRadius.action = #selector(changed)
+        terminalTitleFontSize.target = self; terminalTitleFontSize.action = #selector(changed)
         for c in [invertCheck, subjectDetectionCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
             c.target = self; c.action = #selector(changed)
         }
@@ -123,6 +129,8 @@ final class SettingsWindowController: NSObject {
             row("Crop vertical", cropVertical),
             row("Font", fontPopup),
             row("Font size", sizeField),
+            row("Terminal header size", terminalTitleFontSize),
+            row("Terminal corner radius", terminalCornerRadius),
             row("ASCII style", stylePopup),
             row("Animation", animPopup),
             row("Contrast", contrast),
@@ -168,6 +176,8 @@ final class SettingsWindowController: NSObject {
         contrast.doubleValue = s.contrast
         subjectMaskThreshold.doubleValue = s.subjectMaskThreshold
         terminalOpacity.doubleValue = s.terminalBackgroundOpacity
+        terminalCornerRadius.doubleValue = s.terminalCornerRadius
+        terminalTitleFontSize.doubleValue = s.terminalTitleFontSize
         convertCheck.state = s.convertToASCII ? .on : .off
         invertCheck.state = s.invert ? .on : .off
         subjectDetectionCheck.state = s.subjectDetection ? .on : .off
@@ -242,6 +252,8 @@ final class SettingsWindowController: NSObject {
         s.contrast = contrast.doubleValue
         s.subjectMaskThreshold = subjectMaskThreshold.doubleValue
         s.terminalBackgroundOpacity = terminalOpacity.doubleValue
+        s.terminalCornerRadius = terminalCornerRadius.doubleValue
+        s.terminalTitleFontSize = terminalTitleFontSize.doubleValue
         s.convertToASCII = convertCheck.state == .on
         s.invert = invertCheck.state == .on
         s.subjectDetection = subjectDetectionCheck.state == .on

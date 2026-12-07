@@ -65,6 +65,8 @@ final class Settings {
             "terminalTitle": "my_desktop.exe",
             "fontName": "Menlo",
             "fontSize": 8.0,
+            "terminalCornerRadius": 5.0,
+            "terminalTitleFontSize": 12.0,
             "style": AsciiStyle.classic.rawValue,
             "animation": AnimationMode.none.rawValue,
             "invert": false,
@@ -106,6 +108,14 @@ final class Settings {
     var fontSize: Double {
         get { d.double(forKey: "fontSize") }
         set { d.set(newValue, forKey: "fontSize"); notify() }
+    }
+    var terminalCornerRadius: Double {
+        get { d.double(forKey: "terminalCornerRadius") }
+        set { d.set(min(40, max(0, newValue)), forKey: "terminalCornerRadius"); notify() }
+    }
+    var terminalTitleFontSize: Double {
+        get { d.double(forKey: "terminalTitleFontSize") }
+        set { d.set(min(32, max(8, newValue)), forKey: "terminalTitleFontSize"); notify() }
     }
     var style: AsciiStyle {
         get { let raw = d.string(forKey: "style") ?? ""; return AsciiStyle(rawValue: raw) ?? (raw == "Outline" ? .silhouette : .classic) }
