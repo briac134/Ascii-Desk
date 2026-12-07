@@ -36,11 +36,13 @@ final class Settings {
     init() {
         // Migrate persisted settings before registering defaults (registered values mask absent keys).
         let stored = d.dictionaryRepresentation()
-        if stored["silhouetteOnly"] == nil, let legacy = stored["edgeOnly"] as? Bool {
-            d.set(legacy, forKey: "silhouetteOnly")
+        if stored["subjectDetection"] == nil {
+            let legacy = (stored["silhouetteOnly"] as? Bool) ?? (stored["edgeOnly"] as? Bool)
+            if let legacy { d.set(legacy, forKey: "subjectDetection") }
         }
-        if stored["silhouetteThreshold"] == nil, let legacy = stored["outlineThreshold"] as? Double {
-            d.set(legacy, forKey: "silhouetteThreshold")
+        if stored["subjectMaskThreshold"] == nil {
+            let legacy = (stored["silhouetteThreshold"] as? Double) ?? (stored["outlineThreshold"] as? Double)
+            if let legacy { d.set(legacy, forKey: "subjectMaskThreshold") }
         }
         if stored["asciiRed"] == nil, stored["terminalRed"] != nil {
             d.set(d.double(forKey: "terminalRed"), forKey: "asciiRed")
@@ -66,8 +68,8 @@ final class Settings {
             "style": AsciiStyle.classic.rawValue,
             "animation": AnimationMode.none.rawValue,
             "invert": false,
-            "silhouetteOnly": false,
-            "silhouetteThreshold": 0.12,
+            "subjectDetection": false,
+            "subjectMaskThreshold": 0.12,
             "terminalTextRed": 0.0, "terminalTextGreen": 1.0, "terminalTextBlue": 0.2,
             "terminalTintRed": 0.0, "terminalTintGreen": 1.0, "terminalTintBlue": 0.2,
             "filterRed": 0.0, "filterGreen": 1.0, "filterBlue": 0.2,
@@ -117,13 +119,13 @@ final class Settings {
         get { d.bool(forKey: "invert") }
         set { d.set(newValue, forKey: "invert"); notify() }
     }
-    var silhouetteOnly: Bool {
-        get { d.bool(forKey: "silhouetteOnly") }
-        set { d.set(newValue, forKey: "silhouetteOnly"); notify() }
+    var subjectDetection: Bool {
+        get { d.bool(forKey: "subjectDetection") }
+        set { d.set(newValue, forKey: "subjectDetection"); notify() }
     }
-    var silhouetteThreshold: Double {
-        get { d.double(forKey: "silhouetteThreshold") }
-        set { d.set(min(0.5, max(0.02, newValue)), forKey: "silhouetteThreshold"); notify() }
+    var subjectMaskThreshold: Double {
+        get { d.double(forKey: "subjectMaskThreshold") }
+        set { d.set(min(0.5, max(0.02, newValue)), forKey: "subjectMaskThreshold"); notify() }
     }
     var convertToASCII: Bool {
         get { d.bool(forKey: "convertToASCII") }

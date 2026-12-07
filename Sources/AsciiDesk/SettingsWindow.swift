@@ -11,11 +11,11 @@ final class SettingsWindowController: NSObject {
     private let stylePopup = NSPopUpButton()
     private let animPopup = NSPopUpButton()
     private let contrast = NSSlider(value: 1.2, minValue: 0.5, maxValue: 2.5, target: nil, action: nil)
-    private let silhouetteThreshold = NSSlider(value: 0.12, minValue: 0.02, maxValue: 0.5, target: nil, action: nil)
+    private let subjectMaskThreshold = NSSlider(value: 0.12, minValue: 0.02, maxValue: 0.5, target: nil, action: nil)
     private let terminalOpacity = NSSlider(value: 0.78, minValue: 0.25, maxValue: 1, target: nil, action: nil)
     private let convertCheck = NSButton(checkboxWithTitle: "Convert to ASCII", target: nil, action: nil)
     private let invertCheck = NSButton(checkboxWithTitle: "Invert", target: nil, action: nil)
-    private let silhouetteCheck = NSButton(checkboxWithTitle: "Subject Detection (isolate main subject)", target: nil, action: nil)
+    private let subjectDetectionCheck = NSButton(checkboxWithTitle: "Subject detection (isolate main subject)", target: nil, action: nil)
     private let showCheck = NSButton(checkboxWithTitle: "Show terminal window", target: nil, action: nil)
     private let rememberCheck = NSButton(checkboxWithTitle: "Remember terminal position", target: nil, action: nil)
     private let scanCheck = NSButton(checkboxWithTitle: "CRT scanlines", target: nil, action: nil)
@@ -71,7 +71,7 @@ final class SettingsWindowController: NSObject {
             well.widthAnchor.constraint(equalToConstant: 60).isActive = true
         }
         background.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        silhouetteThreshold.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        subjectMaskThreshold.widthAnchor.constraint(equalToConstant: 220).isActive = true
         terminalOpacity.widthAnchor.constraint(equalToConstant: 220).isActive = true
         blurSlider.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
@@ -84,9 +84,9 @@ final class SettingsWindowController: NSObject {
         for p in [fontPopup, stylePopup, animPopup] { p.target = self; p.action = #selector(changed) }
         sizeField.target = self; sizeField.action = #selector(changed)
         contrast.target = self; contrast.action = #selector(changed)
-        silhouetteThreshold.target = self; silhouetteThreshold.action = #selector(changed)
+        subjectMaskThreshold.target = self; subjectMaskThreshold.action = #selector(changed)
         terminalOpacity.target = self; terminalOpacity.action = #selector(changed)
-        for c in [invertCheck, silhouetteCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
+        for c in [invertCheck, subjectDetectionCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
             c.target = self; c.action = #selector(changed)
         }
         colorWell.target = self; colorWell.action = #selector(changed)
@@ -105,7 +105,7 @@ final class SettingsWindowController: NSObject {
             row("ASCII style", stylePopup),
             row("Animation", animPopup),
             row("Contrast", contrast),
-            row("Silhouette threshold", silhouetteThreshold),
+            row("Subject mask threshold / softness", subjectMaskThreshold),
             row("Terminal backdrop opacity", terminalOpacity),
             row("Terminal text color", colorWell),
             row("Terminal tint", terminalTintWell),
@@ -119,7 +119,7 @@ final class SettingsWindowController: NSObject {
             row("", convertCheck),
             row("", imageLabel),
             row("", invertCheck),
-            row("", silhouetteCheck),
+            row("", subjectDetectionCheck),
             row("", scanCheck),
             row("", showCheck),
             row("", rememberCheck),
@@ -147,11 +147,11 @@ final class SettingsWindowController: NSObject {
         stylePopup.selectItem(withTitle: s.style.rawValue)
         animPopup.selectItem(withTitle: s.animation.rawValue)
         contrast.doubleValue = s.contrast
-        silhouetteThreshold.doubleValue = s.silhouetteThreshold
+        subjectMaskThreshold.doubleValue = s.subjectMaskThreshold
         terminalOpacity.doubleValue = s.terminalBackgroundOpacity
         convertCheck.state = s.convertToASCII ? .on : .off
         invertCheck.state = s.invert ? .on : .off
-        silhouetteCheck.state = s.silhouetteOnly ? .on : .off
+        subjectDetectionCheck.state = s.subjectDetection ? .on : .off
         scanCheck.state = s.scanlines ? .on : .off
         showCheck.state = s.showTerminal ? .on : .off
         rememberCheck.state = s.rememberPosition ? .on : .off
@@ -173,11 +173,11 @@ final class SettingsWindowController: NSObject {
         if let t = stylePopup.titleOfSelectedItem, let v = AsciiStyle(rawValue: t) { s.style = v }
         if let t = animPopup.titleOfSelectedItem, let v = AnimationMode(rawValue: t) { s.animation = v }
         s.contrast = contrast.doubleValue
-        s.silhouetteThreshold = silhouetteThreshold.doubleValue
+        s.subjectMaskThreshold = subjectMaskThreshold.doubleValue
         s.terminalBackgroundOpacity = terminalOpacity.doubleValue
         s.convertToASCII = convertCheck.state == .on
         s.invert = invertCheck.state == .on
-        s.silhouetteOnly = silhouetteCheck.state == .on
+        s.subjectDetection = subjectDetectionCheck.state == .on
         s.scanlines = scanCheck.state == .on
         s.showTerminal = showCheck.state == .on
         s.rememberPosition = rememberCheck.state == .on

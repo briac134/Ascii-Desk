@@ -8,13 +8,13 @@ background level are adjustable independently in Settings.
 ## Features
 
 - Wallpaper can show imported images as-is or convert them to ASCII (conversion is enabled by default); image upload offers a screen-ratio crop picker
-- ASCII wallpaper generated from any source image, with aspect-correct rendering, contrast and invert; optional subject isolation uses Apple's Vision foreground-instance mask (macOS 14+), person segmentation (macOS 12+), then saliency and an edge-color flood-fill fallback. The isolated subject retains dense luminance detail in ASCII, with a softened mask edge.
+- ASCII wallpaper generated from any source image, with aspect-correct rendering, contrast and invert; optional subject detection isolates the main subject while retaining its internal luminance detail in ASCII and leaving the background empty. It tries Apple's Vision foreground-instance mask on macOS 14+, person segmentation on macOS 12+, then attention saliency, with a border-color flood-fill fallback. The subject mask is slightly dilated and softened, and cached by source-image path.
 - Sits behind desktop icons, on every screen and every Space
 - Real shell (`$SHELL`, login mode) through a pseudo-terminal
 - Draggable, resizable terminal with a crisp retro outline, title-bar divider and rounded corners; border color is customizable in Settings, and window buttons are decorative. Focus activates an adjustable blur for readability.
 - Several styles and animations: static, flicker, glitch, mouse ripple
 - Menu bar app, hidden from the Dock
-- Settings: title, font and size, independent text, terminal tint, filter, wallpaper and ASCII colors, terminal backdrop opacity, silhouette threshold, crop selection, style, animation, source image/conversion, terminal visibility, remembered position
+- Settings: title, font and size, independent text, terminal tint, filter, wallpaper and ASCII colors, terminal backdrop opacity, subject detection and mask threshold/softness, crop selection, style, animation, source image/conversion, terminal visibility, remembered position
 - "Clear terminal" from the menu bar, the settings window, or ⌘K
 
 ## Requirements

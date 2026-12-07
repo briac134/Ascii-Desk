@@ -77,12 +77,12 @@ final class AsciiWallpaperView: NSView {
         guard s.convertToASCII else { grid = nil; needsDisplay = true; return }
         let image = sourceImage()
         let style = s.style, contrast = s.contrast, invert = s.invert
-        let isolate = s.silhouetteOnly, threshold = s.silhouetteThreshold
+        let isolate = s.subjectDetection, threshold = s.subjectMaskThreshold
         let crop = s.cropRect, path = s.sourceImagePath ?? "<placeholder>"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = AsciiGenerator.generate(image: image, cols: cols, rows: rows,
                                                  style: style, contrast: contrast, invert: invert,
-                                                 silhouetteOnly: isolate, silhouetteThreshold: threshold,
+                                                 subjectDetection: isolate, subjectMaskThreshold: threshold,
                                                  cropRect: crop, cellAspect: cellAspect, maskCacheKey: path)
             DispatchQueue.main.async {
                 guard let self, self.rebuildToken == token else { return }
