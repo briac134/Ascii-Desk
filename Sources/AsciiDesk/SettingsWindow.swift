@@ -18,8 +18,9 @@ final class SettingsWindowController: NSObject {
     private let terminalButtonStylePopup = NSPopUpButton()
     private let terminalButtonSize = NSSlider(value: 20, minValue: 8, maxValue: 32, target: nil, action: nil)
     private let terminalFontWeightPopup = NSPopUpButton()
-    private let terminalLineSpacing = NSSlider(value: 0, minValue: 0, maxValue: 8, target: nil, action: nil)
-    private let terminalCharacterSpacing = NSSlider(value: 0, minValue: 0, maxValue: 4, target: nil, action: nil)
+    private let terminalLineSpacing = NSSlider(value: 0, minValue: -3, maxValue: 8, target: nil, action: nil)
+    private let terminalCharacterSpacing = NSSlider(value: 0, minValue: -3, maxValue: 4, target: nil, action: nil)
+    private let terminalTitleHighlightWell = NSColorWell()
     private let convertCheck = NSButton(checkboxWithTitle: "Convert to ASCII", target: nil, action: nil)
     private let invertCheck = NSButton(checkboxWithTitle: "Invert", target: nil, action: nil)
     private let subjectDetectionCheck = NSButton(checkboxWithTitle: "Subject detection (isolate main subject)", target: nil, action: nil)
@@ -80,7 +81,7 @@ final class SettingsWindowController: NSObject {
         titleField.widthAnchor.constraint(equalToConstant: 220).isActive = true
         sizeField.widthAnchor.constraint(equalToConstant: 60).isActive = true
         contrast.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        for well in [colorWell, terminalTintWell, terminalBorderWell, filterColorWell, wallpaperColorWell, asciiColorWell] {
+        for well in [colorWell, terminalTintWell, terminalBorderWell, filterColorWell, wallpaperColorWell, asciiColorWell, terminalTitleHighlightWell] {
             well.widthAnchor.constraint(equalToConstant: 60).isActive = true
         }
         background.widthAnchor.constraint(equalToConstant: 220).isActive = true
@@ -119,6 +120,7 @@ final class SettingsWindowController: NSObject {
         terminalButtonSize.target = self; terminalButtonSize.action = #selector(changed)
         terminalLineSpacing.target = self; terminalLineSpacing.action = #selector(changed)
         terminalCharacterSpacing.target = self; terminalCharacterSpacing.action = #selector(changed)
+        terminalTitleHighlightWell.target = self; terminalTitleHighlightWell.action = #selector(changed)
         for c in [invertCheck, subjectDetectionCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
             c.target = self; c.action = #selector(changed)
         }
@@ -153,6 +155,7 @@ final class SettingsWindowController: NSObject {
             ]),
             ("Terminal", [
                 row("Terminal title", titleField),
+                row("Title highlight", terminalTitleHighlightWell),
                 row("", clearBtn),
                 row("", showCheck),
                 row("", rememberCheck),
@@ -226,6 +229,7 @@ final class SettingsWindowController: NSObject {
         terminalFontWeightPopup.selectItem(withTitle: s.terminalFontWeight.rawValue)
         terminalLineSpacing.doubleValue = s.terminalLineSpacing
         terminalCharacterSpacing.doubleValue = s.terminalCharacterSpacing
+        terminalTitleHighlightWell.color = s.terminalTitleHighlightColor
         convertCheck.state = s.convertToASCII ? .on : .off
         invertCheck.state = s.invert ? .on : .off
         subjectDetectionCheck.state = s.subjectDetection ? .on : .off
@@ -307,6 +311,7 @@ final class SettingsWindowController: NSObject {
         if let t = terminalFontWeightPopup.titleOfSelectedItem, let v = TerminalFontWeight(rawValue: t) { s.terminalFontWeight = v }
         s.terminalLineSpacing = terminalLineSpacing.doubleValue
         s.terminalCharacterSpacing = terminalCharacterSpacing.doubleValue
+        s.terminalTitleHighlightColor = terminalTitleHighlightWell.color
         s.convertToASCII = convertCheck.state == .on
         s.invert = invertCheck.state == .on
         s.subjectDetection = subjectDetectionCheck.state == .on

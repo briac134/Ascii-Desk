@@ -8,7 +8,7 @@ import AppKit
 final class TerminalView: NSView {
 
     // Terminal buffer
-    struct Cell { var ch: Character = " "; var fg: NSColor? = nil; var bold = false }
+    struct Cell { var ch: Character = " "; var fg: NSColor? = nil; var bg: NSColor? = nil; var bold = false; var reversed = false }
 
     private(set) var cols = 80
     private(set) var rows = 24
@@ -16,7 +16,9 @@ final class TerminalView: NSView {
     private var cursorX = 0
     private var cursorY = 0
     private var currentFG: NSColor? = nil
+    private var currentBG: NSColor? = nil
     private var currentBold = false
+    private var currentReverse = false
     private var escapeState = 0 // 0 none, 1 ESC, 2 CSI, 3 OSC
     private var csiParams = ""
     private var utf8Pending: [UInt8] = []
@@ -29,6 +31,9 @@ final class TerminalView: NSView {
     private var blink = true
     private var blinkTimer: Timer?
     private var focusBlurIntensity: CGFloat = 0
+    private var selectionAnchor: (row: Int, col: Int)?
+    private var selectionExtent: (row: Int, col: Int)?
+    private var clickCount = 0
 
     var wallpaperProvider: (() -> (AsciiWallpaperView, NSRect)?)?
 
@@ -141,6 +146,8 @@ final class TerminalView: NSView {
     // MARK: Output parsing
 
     private func handleOutput(_ data: Data) {
+        selectionAnchor = nil
+        selectionExtent = nil
         for b in data { feed(b) }
         needsDisplay = true
     }
@@ -185,7 +192,7 @@ final class TerminalView: NSView {
 
     private func put(_ ch: Character) {
         if cursorX >= cols { cursorX = 0; newline() }
-        buffer[cursorY][cursorX] = Cell(ch: ch, fg: currentFG, bold: currentBold)
+        buffer[cursorY][cursorX] = Cell(ch: ch, fg: currentFG, bg: currentBG, bold: currentBold, reversed: currentReverse)
         cursorX += 1
     }
 
@@ -249,18 +256,28 @@ final class TerminalView: NSView {
         while i < p.count {
             let v = p[i]
             switch v {
-            case 0: currentFG = nil; currentBold = false
+            case 0: currentFG = nil; currentBG = nil; currentBold = false; currentReverse = false
             case 1: currentBold = true
             case 22: currentBold = false
+            case 7: currentReverse = true
+            case 27: currentReverse = false
             case 39: currentFG = nil
+            case 49: currentBG = nil
             case 30...37: currentFG = ansi(v - 30, bright: false)
             case 90...97: currentFG = ansi(v - 90, bright: true)
-            case 38:
-                if i + 2 < p.count, p[i + 1] == 5 { currentFG = xterm256(p[i + 2]); i += 2 }
-                else if i + 4 < p.count, p[i + 1] == 2 {
-                    currentFG = NSColor(calibratedRed: CGFloat(p[i + 2]) / 255,
-                                        green: CGFloat(p[i + 3]) / 255,
-                                        blue: CGFloat(p[i + 4]) / 255, alpha: 1)
+            case 40...47: currentBG = ansi(v - 40, bright: false)
+            case 100...107: currentBG = ansi(v - 100, bright: true)
+            case 38, 48:
+                let isBackground = v == 48
+                if i + 2 < p.count, p[i + 1] == 5 {
+                    let color = xterm256(min(255, p[i + 2]))
+                    if isBackground { currentBG = color } else { currentFG = color }
+                    i += 2
+                } else if i + 4 < p.count, p[i + 1] == 2 {
+                    let color = NSColor(calibratedRed: CGFloat(min(255, p[i + 2])) / 255,
+                                        green: CGFloat(min(255, p[i + 3])) / 255,
+                                        blue: CGFloat(min(255, p[i + 4])) / 255, alpha: 1)
+                    if isBackground { currentBG = color } else { currentFG = color }
                     i += 4
                 }
             default: break
@@ -271,13 +288,18 @@ final class TerminalView: NSView {
 
     private func ansi(_ i: Int, bright: Bool) -> NSColor {
         // Tinted by theme: keep it readable but still "terminal green" flavored.
-        let base = Settings.shared.terminalTextColor
-        let hues: [NSColor] = [.gray, .systemRed, base, .systemYellow, .systemBlue, .systemPurple, .systemTeal, .white]
-        let c = hues[i % 8]
-        return bright ? (c.blended(withFraction: 0.35, of: .white) ?? c) : c
+        let palette: [NSColor] = [
+            NSColor(calibratedWhite: 0.0, alpha: 1), NSColor(calibratedRed: 0.80, green: 0.16, blue: 0.16, alpha: 1),
+            NSColor(calibratedRed: 0.20, green: 0.72, blue: 0.24, alpha: 1), NSColor(calibratedRed: 0.82, green: 0.68, blue: 0.18, alpha: 1),
+            NSColor(calibratedRed: 0.22, green: 0.40, blue: 0.85, alpha: 1), NSColor(calibratedRed: 0.72, green: 0.30, blue: 0.76, alpha: 1),
+            NSColor(calibratedRed: 0.20, green: 0.68, blue: 0.72, alpha: 1), NSColor(calibratedWhite: 0.78, alpha: 1)
+        ]
+        let c = palette[min(7, max(0, i))]
+        return bright ? (c.blended(withFraction: 0.30, of: .white) ?? c) : c
     }
 
-    private func xterm256(_ n: Int) -> NSColor {
+    private func xterm256(_ value: Int) -> NSColor {
+        let n = min(255, max(0, value))
         if n < 8 { return ansi(n, bright: false) }
         if n < 16 { return ansi(n - 8, bright: true) }
         if n >= 232 { let g = CGFloat(n - 232) / 23; return NSColor(white: 0.1 + g * 0.85, alpha: 1) }
@@ -325,10 +347,25 @@ final class TerminalView: NSView {
             for y in firstRow...lastRow {
                 for x in firstCol...lastCol {
                     let c = buffer[y][x]
-                    if c.ch == " " { continue }
+                    let selected = isSelected(row: y, col: x)
+                    if c.ch == " " && !selected && c.bg == nil { continue }
+                    let showANSI = window?.isKeyWindow ?? false
+                    let normalFG = showANSI ? (c.fg ?? color) : color
+                    let normalBG = showANSI ? c.bg : nil
+                    let bg = showANSI && c.reversed ? (c.fg ?? color) : normalBG
+                    if let background = bg {
+                        background.setFill()
+                        NSRect(x: inset + CGFloat(x) * cellW, y: inset + CGFloat(y) * cellH, width: cellW, height: cellH).fill()
+                    }
+                    var effectiveFG = showANSI && c.reversed ? (normalBG ?? NSColor.black) : normalFG
+                    if selected {
+                        NSColor.selectedTextBackgroundColor.withAlphaComponent(0.8).setFill()
+                        NSRect(x: inset + CGFloat(x) * cellW, y: inset + CGFloat(y) * cellH, width: cellW, height: cellH).fill()
+                        effectiveFG = NSColor.selectedTextColor
+                    }
                     let attrs: [NSAttributedString.Key: Any] = [
                         .font: termFont(bold: c.bold),
-                        .foregroundColor: (c.fg ?? color),
+                        .foregroundColor: effectiveFG,
                         .kern: CGFloat(s.terminalCharacterSpacing)
                     ]
                     String(c.ch).draw(at: NSPoint(x: inset + CGFloat(x) * cellW,
@@ -358,9 +395,49 @@ final class TerminalView: NSView {
 
     // MARK: Input
 
+    private func isSelected(row: Int, col: Int) -> Bool {
+        guard let anchor = selectionAnchor, let extent = selectionExtent else { return false }
+        let a = anchor.row * cols + anchor.col
+        let b = extent.row * cols + extent.col
+        let point = row * cols + col
+        return point >= min(a, b) && point <= max(a, b)
+    }
+
+    private func cell(at point: NSPoint) -> (row: Int, col: Int) {
+        let inset: CGFloat = 4
+        return (min(rows - 1, max(0, Int((point.y - inset) / max(1, cellH)))),
+                min(cols - 1, max(0, Int((point.x - inset) / max(1, cellW)))))
+    }
+
+    private func selectWord(at point: (row: Int, col: Int)) {
+        let row = buffer[point.row]
+        func word(_ ch: Character) -> Bool { ch.isLetter || ch.isNumber || ch == "_" }
+        guard word(row[point.col].ch) else { selectionAnchor = point; selectionExtent = point; return }
+        var first = point.col, last = point.col
+        while first > 0 && word(row[first - 1].ch) { first -= 1 }
+        while last + 1 < cols && word(row[last + 1].ch) { last += 1 }
+        selectionAnchor = (point.row, first); selectionExtent = (point.row, last)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard selectionAnchor != nil else { return }
+        selectionExtent = cell(at: convert(event.locationInWindow, from: nil))
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if selectionAnchor == selectionExtent { selectionAnchor = nil; selectionExtent = nil }
+        needsDisplay = true
+    }
+
     override func keyDown(with event: NSEvent) {
         // Cmd shortcuts
         if event.modifierFlags.contains(.command) {
+            if event.charactersIgnoringModifiers == "c", let text = selectedText() {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                return
+            }
             if event.charactersIgnoringModifiers == "k" { clearTerminal(); return }
             if event.charactersIgnoringModifiers == "v",
                let s = NSPasteboard.general.string(forType: .string) { session.write(Data(s.replacingOccurrences(of: "\n", with: "\r").utf8)); return }
@@ -388,5 +465,33 @@ final class TerminalView: NSView {
         }
     }
 
-    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self) }
+    private func selectedText() -> String? {
+        guard let anchor = selectionAnchor, let extent = selectionExtent else { return nil }
+        let first = min(anchor.row * cols + anchor.col, extent.row * cols + extent.col)
+        let last = max(anchor.row * cols + anchor.col, extent.row * cols + extent.col)
+        var lines: [String] = []
+        var line = ""
+        for index in first...last {
+            if index > first && index % cols == 0 {
+                lines.append(line.trimmingCharacters(in: .whitespaces))
+                line = ""
+            }
+            line.append(buffer[index / cols][index % cols].ch)
+        }
+        lines.append(line.trimmingCharacters(in: .whitespaces))
+        return lines.joined(separator: "\n")
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let point = cell(at: convert(event.locationInWindow, from: nil))
+        if event.clickCount >= 3 {
+            selectionAnchor = (point.row, 0); selectionExtent = (point.row, cols - 1)
+        } else if event.clickCount == 2 {
+            selectWord(at: point)
+        } else {
+            selectionAnchor = point; selectionExtent = point
+        }
+        needsDisplay = true
+    }
 }

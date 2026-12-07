@@ -26,6 +26,10 @@ final class TitleBarView: NSView {
         let titleX: CGFloat = settings.terminalButtonStyle == .trafficLights
             ? 20 + CGFloat(settings.terminalButtonSize) * 3 + max(3, CGFloat(settings.terminalButtonSize) * 0.2) * 2
             : 10
+        let highlight = Settings.shared.terminalTitleHighlightColor
+        let pillRect = NSRect(x: titleX - 6, y: (bounds.height - h) / 2 - 2, width: str.size().width + 12, height: h + 4)
+        highlight.withAlphaComponent(0.24).setFill()
+        NSBezierPath(roundedRect: pillRect, xRadius: 5, yRadius: 5).fill()
         str.draw(at: NSPoint(x: titleX, y: (bounds.height - h) / 2))
 
         // Decorative only: styles change appearance, never window behavior.
@@ -103,7 +107,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
-        window.isMovableByWindowBackground = true
+        window.isMovableByWindowBackground = false
         window.minSize = NSSize(width: 300, height: 160)
         window.isReleasedWhenClosed = false
 
@@ -197,6 +201,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) { updateFocus(false) }
 
     private func updateFocus(_ focused: Bool) {
+        terminal.needsDisplay = true
         blurView.state = focused ? .active : .inactive
         blurView.alphaValue = focused ? CGFloat(Settings.shared.blurIntensity) : 0
         terminal.setFocusBlurIntensity(focused ? Settings.shared.blurIntensity : 0)

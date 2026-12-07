@@ -88,6 +88,7 @@ final class Settings {
             "showTerminal": true,
             "rememberPosition": true,
             "terminalTitle": "my_desktop.exe",
+            "terminalTitleHighlightRed": 0.0, "terminalTitleHighlightGreen": 1.0, "terminalTitleHighlightBlue": 0.2,
             "fontName": "Menlo",
             "fontSize": 8.0,
             "terminalCornerRadius": 5.0,
@@ -131,6 +132,10 @@ final class Settings {
         get { d.string(forKey: "terminalTitle") ?? "my_desktop.exe" }
         set { d.set(newValue, forKey: "terminalTitle"); notify() }
     }
+    var terminalTitleHighlightColor: NSColor {
+        get { color("terminalTitleHighlight", fallback: .green) }
+        set { setColor(newValue, prefix: "terminalTitleHighlight") }
+    }
     var fontName: String {
         get { d.string(forKey: "fontName") ?? "Menlo" }
         set { d.set(newValue, forKey: "fontName"); notify() }
@@ -161,11 +166,11 @@ final class Settings {
     }
     var terminalLineSpacing: Double {
         get { d.double(forKey: "terminalLineSpacing") }
-        set { d.set(min(8, max(0, newValue)), forKey: "terminalLineSpacing"); notify() }
+        set { d.set(min(8, max(-3, newValue)), forKey: "terminalLineSpacing"); notify() }
     }
     var terminalCharacterSpacing: Double {
         get { d.double(forKey: "terminalCharacterSpacing") }
-        set { d.set(min(4, max(0, newValue)), forKey: "terminalCharacterSpacing"); notify() }
+        set { d.set(min(4, max(-3, newValue)), forKey: "terminalCharacterSpacing"); notify() }
     }
     var style: AsciiStyle {
         get { let raw = d.string(forKey: "style") ?? ""; return AsciiStyle(rawValue: raw) ?? (raw == "Outline" ? .silhouette : .classic) }

@@ -66,11 +66,11 @@ Launch the app; a `>_` icon appears in the menu bar.
 - The built-in terminal emulator covers common VT100/ANSI sequences (cursor movement, colors,
   erase). Full-screen apps such as `vim` or `htop` may render imperfectly.
 - No scrollback buffer yet.
-- ANSI colors are mapped to a theme-tinted palette.
+- ANSI colors use the standard color palette; while the terminal is unfocused text is shown in the configured terminal text color.
 
 ## Roadmap
 
-- Scrollback and text selection
+- Scrollback
 - More ASCII styles and animations
 
 ## License
