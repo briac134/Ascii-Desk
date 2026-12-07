@@ -28,9 +28,13 @@ final class SettingsWindowController: NSObject {
     private let asciiColorWell = NSColorWell()
     private let background = NSSlider(value: 0, minValue: 0, maxValue: 0.5, target: nil, action: nil)
     private let imageLabel = NSTextField(labelWithString: "")
+    private let cropPreview = CropPreviewView(frame: NSRect(x: 0, y: 0, width: 360, height: 200), image: nil)
+    private let cropZoom = NSSlider(value: 1, minValue: 1, maxValue: 4, target: nil, action: nil)
+    private let cropHorizontal = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let cropVertical = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
 
     override init() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 520),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 780),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "AsciiDesk Settings"
         window.isReleasedWhenClosed = false
@@ -79,6 +83,15 @@ final class SettingsWindowController: NSObject {
         let adjustCrop = NSButton(title: "Adjust crop…", target: self, action: #selector(adjustCropAction))
         let resetImage = NSButton(title: "Reset", target: self, action: #selector(resetImageAction))
         let imageRow = NSStackView(views: [chooseImage, adjustCrop, resetImage])
+        let cropTitle = NSTextField(labelWithString: "Image crop preview — drag the rectangle or use the controls")
+        cropPreview.widthAnchor.constraint(equalToConstant: 520).isActive = true
+        cropPreview.heightAnchor.constraint(equalToConstant: 240).isActive = true
+        for slider in [cropZoom, cropHorizontal, cropVertical] {
+            slider.widthAnchor.constraint(equalToConstant: 340).isActive = true
+            slider.target = self
+            slider.action = #selector(cropControlsChanged)
+        }
+        cropPreview.onDrag = { [weak self] dx, dy in self?.moveSettingsCrop(dx: dx, dy: dy) }
         let clearBtn = NSButton(title: "Clear terminal content", target: self, action: #selector(clearAction))
 
         for c in [titleField] { c.target = self; c.action = #selector(changed) }
@@ -101,6 +114,13 @@ final class SettingsWindowController: NSObject {
 
         let stack = NSStackView(views: [
             row("Terminal title", titleField),
+            row("Source image", imageRow),
+            row("", imageLabel),
+            cropTitle,
+            cropPreview,
+            row("Crop zoom", cropZoom),
+            row("Crop horizontal", cropHorizontal),
+            row("Crop vertical", cropVertical),
             row("Font", fontPopup),
             row("Font size", sizeField),
             row("ASCII style", stylePopup),
@@ -116,9 +136,7 @@ final class SettingsWindowController: NSObject {
             row("Wallpaper background color", wallpaperColorWell),
             row("Focus blur intensity", blurSlider),
             row("Background level", background),
-            row("Source image", imageRow),
             row("", convertCheck),
-            row("", imageLabel),
             row("", invertCheck),
             row("", subjectDetectionCheck),
             row("", scanCheck),
@@ -132,13 +150,13 @@ final class SettingsWindowController: NSObject {
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
 
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 500, height: 650))
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 780))
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
         scroll.documentView = stack
         window.contentView = scroll
-        window.setContentSize(NSSize(width: 500, height: 650))
+        window.setContentSize(NSSize(width: 600, height: 780))
     }
 
     private func load() {
@@ -164,7 +182,55 @@ final class SettingsWindowController: NSObject {
         blurSlider.doubleValue = s.blurIntensity
         asciiColorWell.color = s.asciiColor
         background.doubleValue = s.backgroundWhite
-        imageLabel.stringValue = s.sourceImagePath.map { ($0 as NSString).lastPathComponent } ?? "Built-in placeholder"
+        let image = s.sourceImagePath.flatMap { NSImage(contentsOfFile: $0) }
+        if let image {
+            imageLabel.stringValue = s.sourceImagePath.map { ($0 as NSString).lastPathComponent } ?? "Source image"
+        } else if let path = s.sourceImagePath {
+            imageLabel.stringValue = "Image unavailable: \((path as NSString).lastPathComponent) — placeholder shown"
+        } else {
+            imageLabel.stringValue = "Built-in placeholder (preview shown below)"
+        }
+        cropPreview.image = image
+        let crop = s.cropRect ?? defaultCrop(for: image)
+        cropPreview.crop = crop
+        let base = baseCropSize(for: image)
+        let zoom = min(4, max(1, min(base.width / max(0.01, crop.width), base.height / max(0.01, crop.height))))
+        cropZoom.doubleValue = Double(zoom)
+        let w = base.width / zoom, h = base.height / zoom
+        cropHorizontal.doubleValue = Double(min(1, max(0, crop.minX / max(0.0001, 1 - w))))
+        cropVertical.doubleValue = Double(min(1, max(0, crop.minY / max(0.0001, 1 - h))))
+        cropPreview.needsDisplay = true
+    }
+
+    private func baseCropSize(for image: NSImage?) -> CGSize {
+        let screen = NSScreen.main?.frame.size ?? NSSize(width: 16, height: 9)
+        let imageSize = image?.size ?? screen
+        let aspect = (screen.width / max(1, screen.height)) * (imageSize.height / max(1, imageSize.width))
+        return aspect >= 1 ? CGSize(width: 1, height: 1 / aspect) : CGSize(width: aspect, height: 1)
+    }
+
+    private func defaultCrop(for image: NSImage?) -> CGRect {
+        let size = baseCropSize(for: image)
+        return CGRect(x: (1 - size.width) / 2, y: (1 - size.height) / 2, width: size.width, height: size.height)
+    }
+
+    @objc private func cropControlsChanged() {
+        let base = baseCropSize(for: cropPreview.image)
+        let w = base.width / CGFloat(cropZoom.doubleValue)
+        let h = base.height / CGFloat(cropZoom.doubleValue)
+        let x = CGFloat(cropHorizontal.doubleValue) * (1 - w)
+        let y = CGFloat(cropVertical.doubleValue) * (1 - h)
+        cropPreview.crop = CGRect(x: x, y: y, width: w, height: h)
+        cropPreview.needsDisplay = true
+        s.cropRect = cropPreview.crop
+    }
+
+    private func moveSettingsCrop(dx: CGFloat, dy: CGFloat) {
+        let maxX = max(0, 1 - cropPreview.crop.width)
+        let maxY = max(0, 1 - cropPreview.crop.height)
+        cropHorizontal.doubleValue = Double(min(1, max(0, cropPreview.crop.minX + dx)) / max(0.0001, maxX))
+        cropVertical.doubleValue = Double(min(1, max(0, cropPreview.crop.minY + dy)) / max(0.0001, maxY))
+        cropControlsChanged()
     }
 
     @objc private func changed() {
@@ -207,6 +273,7 @@ final class SettingsWindowController: NSObject {
         guard let path = s.sourceImagePath, let image = NSImage(contentsOfFile: path) else { return }
         if let crop = CropSelectionController(image: image, initialCrop: s.cropRect).run() {
             s.cropRect = crop
+            load()
         }
     }
 
@@ -287,7 +354,8 @@ private final class CropSelectionController: NSObject {
         if aspect >= 1 { h = 1 / aspect } else { w = aspect }
         w /= CGFloat(zoom.doubleValue); h /= CGFloat(zoom.doubleValue)
         let x = CGFloat(horizontal.doubleValue) * (1 - w), y = CGFloat(vertical.doubleValue) * (1 - h)
-        preview.crop = CGRect(x: x, y: y, width: w, height: h); preview.needsDisplay = true
+        preview.crop = CGRect(x: x, y: y, width: w, height: h)
+        preview.needsDisplay = true
         result = preview.crop
     }
     func run() -> CGRect? {
@@ -302,17 +370,18 @@ private final class CropSelectionController: NSObject {
 }
 
 private final class CropPreviewView: NSView {
-    let image: NSImage
+    var image: NSImage?
     var crop = CGRect(x: 0, y: 0, width: 1, height: 1)
     var onDrag: ((CGFloat, CGFloat) -> Void)?
     private var previousDragPoint: NSPoint?
-    init(frame: NSRect, image: NSImage) { self.image = image; super.init(frame: frame) }
+    init(frame: NSRect, image: NSImage?) { self.image = image; super.init(frame: frame) }
     required init?(coder: NSCoder) { fatalError() }
     override func mouseDown(with event: NSEvent) { previousDragPoint = convert(event.locationInWindow, from: nil) }
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         guard let previousDragPoint else { self.previousDragPoint = point; return }
-        let sourceAspect = image.size.width / max(1, image.size.height)
+        let sourceSize = image?.size ?? (NSScreen.main?.frame.size ?? NSSize(width: 16, height: 9))
+        let sourceAspect = sourceSize.width / max(1, sourceSize.height)
         let boxAspect = bounds.width / max(1, bounds.height)
         var imageRect = bounds
         if sourceAspect > boxAspect { imageRect.size.height = bounds.width / sourceAspect; imageRect.origin.y = bounds.midY - imageRect.height / 2 }
@@ -325,12 +394,23 @@ private final class CropPreviewView: NSView {
     override func mouseUp(with event: NSEvent) { previousDragPoint = nil }
     override func draw(_ dirtyRect: NSRect) {
         NSColor.black.setFill(); bounds.fill()
-        let sourceAspect = image.size.width / max(1, image.size.height)
+        let sourceSize = image?.size ?? (NSScreen.main?.frame.size ?? NSSize(width: 16, height: 9))
+        let sourceAspect = sourceSize.width / max(1, sourceSize.height)
         let boxAspect = bounds.width / max(1, bounds.height)
         var imageRect = bounds
         if sourceAspect > boxAspect { imageRect.size.height = bounds.width / sourceAspect; imageRect.origin.y = bounds.midY - imageRect.height / 2 }
         else { imageRect.size.width = bounds.height * sourceAspect; imageRect.origin.x = bounds.midX - imageRect.width / 2 }
-        image.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1)
+        if let image {
+            image.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1)
+        } else {
+            NSColor(calibratedWhite: 0.12, alpha: 1).setFill()
+            NSBezierPath(rect: imageRect).fill()
+            let message = "No source image selected\nChoose an image to preview its crop"
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 14, weight: .medium), .foregroundColor: NSColor.white, .paragraphStyle: paragraph]
+            (message as NSString).draw(in: imageRect.insetBy(dx: 12, dy: 12), withAttributes: attributes)
+        }
         let r = NSRect(x: imageRect.minX + crop.minX * imageRect.width,
                        y: imageRect.maxY - (crop.minY + crop.height) * imageRect.height,
                        width: crop.width * imageRect.width, height: crop.height * imageRect.height)
