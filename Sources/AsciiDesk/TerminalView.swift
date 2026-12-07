@@ -1,0 +1,353 @@
+import AppKit
+
+/// Terminal content area. Draws:
+///  1. a black background
+///  2. the wallpaper ASCII in green (the "filter" effect)
+///  3. the shell text on top
+/// Includes a small ANSI/VT100 interpreter (sufficient for common CLI usage).
+final class TerminalView: NSView {
+
+    // Terminal buffer
+    struct Cell { var ch: Character = " "; var fg: NSColor? = nil; var bold = false }
+
+    private(set) var cols = 80
+    private(set) var rows = 24
+    private var buffer: [[Cell]] = []
+    private var cursorX = 0
+    private var cursorY = 0
+    private var currentFG: NSColor? = nil
+    private var currentBold = false
+    private var escapeState = 0 // 0 none, 1 ESC, 2 CSI, 3 OSC
+    private var csiParams = ""
+    private var utf8Pending: [UInt8] = []
+    private var scrollTop = 0
+    private var scrollBottom = 23
+
+    private let session = PTYSession()
+    private var cellW: CGFloat = 7
+    private var cellH: CGFloat = 14
+    private var blink = true
+    private var blinkTimer: Timer?
+
+    var wallpaperProvider: (() -> (AsciiWallpaperView, NSRect)?)?
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        recomputeMetrics()
+        resetBuffer()
+        session.onData = { [weak self] d in self?.handleOutput(d) }
+        session.onExit = { [weak self] in self?.handleOutput(Data("\r\n[process exited]\r\n".utf8)) }
+        session.start(cols: cols, rows: rows)
+
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: 0.55, repeats: true) { [weak self] _ in
+            self?.blink.toggle(); self?.needsDisplay = true
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
+                                               name: Settings.changed, object: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    deinit { blinkTimer?.invalidate(); session.stop() }
+
+    @objc private func settingsChanged() {
+        recomputeMetrics()
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    private func termFont(bold: Bool = false) -> NSFont {
+        let s = Settings.shared
+        let size = max(10, CGFloat(s.fontSize) + 4)
+        let base = NSFont(name: s.fontName, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        return bold ? NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask) : base
+    }
+
+    private func recomputeMetrics() {
+        let f = termFont()
+        let sz = NSAttributedString(string: "M", attributes: [.font: f]).size()
+        cellW = ceil(sz.width); cellH = ceil(sz.height)
+    }
+
+    override func layout() {
+        super.layout()
+        let newCols = max(10, Int((bounds.width - 8) / cellW))
+        let newRows = max(3, Int((bounds.height - 8) / cellH))
+        if newCols != cols || newRows != rows {
+            cols = newCols; rows = newRows
+            resizeBuffer()
+            session.resize(cols: cols, rows: rows)
+        }
+    }
+
+    // MARK: Buffer ops
+
+    private func blankRow() -> [Cell] { [Cell](repeating: Cell(), count: cols) }
+
+    private func resetBuffer() {
+        buffer = [[Cell]](repeating: blankRow(), count: rows)
+        cursorX = 0; cursorY = 0
+        scrollTop = 0; scrollBottom = rows - 1
+    }
+
+    private func resizeBuffer() {
+        var nb = [[Cell]]()
+        for y in 0..<rows {
+            if y < buffer.count {
+                var r = buffer[y]
+                if r.count < cols { r += [Cell](repeating: Cell(), count: cols - r.count) }
+                else if r.count > cols { r = Array(r[0..<cols]) }
+                nb.append(r)
+            } else { nb.append(blankRow()) }
+        }
+        buffer = nb
+        cursorX = min(cursorX, cols - 1); cursorY = min(cursorY, rows - 1)
+        scrollTop = 0; scrollBottom = rows - 1
+    }
+
+    /// Public: clear terminal content (menu + settings use this).
+    func clearTerminal() {
+        resetBuffer()
+        session.write(Data([0x0c])) // Ctrl-L: ask shell to redraw prompt
+        needsDisplay = true
+    }
+
+    private func scrollUp() {
+        guard scrollTop >= 0, scrollBottom < rows, scrollTop <= scrollBottom else { return }
+        buffer.remove(at: scrollTop)
+        buffer.insert(blankRow(), at: scrollBottom)
+    }
+
+    private func newline() {
+        if cursorY == scrollBottom { scrollUp() }
+        else if cursorY < rows - 1 { cursorY += 1 }
+    }
+
+    // MARK: Output parsing
+
+    private func handleOutput(_ data: Data) {
+        for b in data { feed(b) }
+        needsDisplay = true
+    }
+
+    private func feed(_ b: UInt8) {
+        switch escapeState {
+        case 1:
+            if b == 0x5B { escapeState = 2; csiParams = "" }
+            else if b == 0x5D { escapeState = 3 }
+            else { escapeState = 0 }
+            return
+        case 2:
+            if (0x30...0x3F).contains(b) { csiParams.append(Character(UnicodeScalar(b))); return }
+            if (0x20...0x2F).contains(b) { return }
+            executeCSI(Character(UnicodeScalar(b)))
+            escapeState = 0
+            return
+        case 3: // OSC: ignore until BEL or ESC
+            if b == 0x07 || b == 0x1B { escapeState = (b == 0x1B) ? 1 : 0 }
+            return
+        default: break
+        }
+
+        switch b {
+        case 0x1B: escapeState = 1
+        case 0x0A: newline()
+        case 0x0D: cursorX = 0
+        case 0x08: if cursorX > 0 { cursorX -= 1 }
+        case 0x09: cursorX = min(cols - 1, (cursorX / 8 + 1) * 8)
+        case 0x07: break
+        case 0x00...0x1F: break
+        case 0x7F: if cursorX > 0 { cursorX -= 1; buffer[cursorY][cursorX] = Cell() }
+        default:
+            // UTF-8 reassembly
+            utf8Pending.append(b)
+            if let s = String(bytes: utf8Pending, encoding: .utf8) {
+                utf8Pending.removeAll()
+                for ch in s { put(ch) }
+            } else if utf8Pending.count >= 4 { utf8Pending.removeAll() }
+        }
+    }
+
+    private func put(_ ch: Character) {
+        if cursorX >= cols { cursorX = 0; newline() }
+        buffer[cursorY][cursorX] = Cell(ch: ch, fg: currentFG, bold: currentBold)
+        cursorX += 1
+    }
+
+    private func executeCSI(_ cmd: Character) {
+        let raw = csiParams.replacingOccurrences(of: "?", with: "")
+        let p = Array(raw.split(separator: ";", omittingEmptySubsequences: false).prefix(16).map { min(10_000, max(0, Int($0) ?? 0)) })
+        func n(_ i: Int, _ d: Int = 1) -> Int { (i < p.count && p[i] != 0) ? p[i] : d }
+
+        switch cmd {
+        case "A": cursorY = max(0, cursorY - n(0))
+        case "B": cursorY = min(rows - 1, cursorY + n(0))
+        case "C": cursorX = min(cols - 1, cursorX + n(0))
+        case "D": cursorX = max(0, cursorX - n(0))
+        case "G": cursorX = min(cols - 1, max(0, n(0) - 1))
+        case "H", "f":
+            cursorY = min(rows - 1, max(0, n(0) - 1))
+            cursorX = min(cols - 1, max(0, n(1) - 1))
+        case "d": cursorY = min(rows - 1, max(0, n(0) - 1))
+        case "r":
+            let top = max(0, min(rows - 1, n(0) - 1))
+            let bottom = max(top, min(rows - 1, n(1, rows) - 1))
+            scrollTop = top; scrollBottom = bottom; cursorX = 0; cursorY = top
+        case "J":
+            let m = p.first ?? 0
+            let cx = min(cursorX, cols - 1)
+            if m == 2 || m == 3 {
+                buffer = [[Cell]](repeating: blankRow(), count: rows)
+            }
+            else if m == 0 {
+                for x in cx..<cols { buffer[cursorY][x] = Cell() }
+                if cursorY + 1 < rows { for y in (cursorY + 1)..<rows { buffer[y] = blankRow() } }
+            } else if m == 1 {
+                for y in 0..<cursorY { buffer[y] = blankRow() }
+                for x in 0...cx { buffer[cursorY][x] = Cell() }
+            }
+        case "K":
+            let m = p.first ?? 0
+            let cx = min(cursorX, cols - 1)
+            if m == 0 { for x in cx..<cols { buffer[cursorY][x] = Cell() } }
+            else if m == 1 { for x in 0...cx { buffer[cursorY][x] = Cell() } }
+            else { buffer[cursorY] = blankRow() }
+        case "P":
+            let cx = min(cursorX, cols - 1)
+            for _ in 0..<min(n(0), cols) {
+                buffer[cursorY].remove(at: cx)
+                buffer[cursorY].append(Cell())
+            }
+        case "@":
+            let cx = min(cursorX, cols - 1)
+            for _ in 0..<min(n(0), cols) {
+                buffer[cursorY].insert(Cell(), at: cx)
+                buffer[cursorY].removeLast()
+            }
+        case "m": applySGR(p.isEmpty ? [0] : p)
+        default: break
+        }
+    }
+
+    private func applySGR(_ p: [Int]) {
+        var i = 0
+        while i < p.count {
+            let v = p[i]
+            switch v {
+            case 0: currentFG = nil; currentBold = false
+            case 1: currentBold = true
+            case 22: currentBold = false
+            case 39: currentFG = nil
+            case 30...37: currentFG = ansi(v - 30, bright: false)
+            case 90...97: currentFG = ansi(v - 90, bright: true)
+            case 38:
+                if i + 2 < p.count, p[i + 1] == 5 { currentFG = xterm256(p[i + 2]); i += 2 }
+                else if i + 4 < p.count, p[i + 1] == 2 {
+                    currentFG = NSColor(calibratedRed: CGFloat(p[i + 2]) / 255,
+                                        green: CGFloat(p[i + 3]) / 255,
+                                        blue: CGFloat(p[i + 4]) / 255, alpha: 1)
+                    i += 4
+                }
+            default: break
+            }
+            i += 1
+        }
+    }
+
+    private func ansi(_ i: Int, bright: Bool) -> NSColor {
+        // Tinted by theme: keep it readable but still "terminal green" flavored.
+        let base = Settings.shared.terminalColor
+        let hues: [NSColor] = [.gray, .systemRed, base, .systemYellow, .systemBlue, .systemPurple, .systemTeal, .white]
+        let c = hues[i % 8]
+        return bright ? (c.blended(withFraction: 0.35, of: .white) ?? c) : c
+    }
+
+    private func xterm256(_ n: Int) -> NSColor {
+        if n < 8 { return ansi(n, bright: false) }
+        if n < 16 { return ansi(n - 8, bright: true) }
+        if n >= 232 { let g = CGFloat(n - 232) / 23; return NSColor(white: 0.1 + g * 0.85, alpha: 1) }
+        let k = n - 16
+        func lv(_ x: Int) -> CGFloat { x == 0 ? 0 : (CGFloat(x) * 40 + 55) / 255 }
+        return NSColor(calibratedRed: lv(k / 36), green: lv((k / 6) % 6), blue: lv(k % 6), alpha: 1)
+    }
+
+    // MARK: Drawing
+
+    override func draw(_ dirtyRect: NSRect) {
+        let s = Settings.shared
+        let color = s.terminalColor
+
+        NSColor.black.setFill()
+        bounds.fill()
+
+        // 1. Filter effect: wallpaper ASCII in green, aligned with the real wallpaper
+        if let (wall, wallRect) = wallpaperProvider?() {
+            wall.drawFiltered(into: bounds, from: wallRect, color: color)
+        }
+
+        // 2. Terminal text
+        let inset: CGFloat = 4
+        for y in 0..<rows {
+            for x in 0..<cols {
+                let c = buffer[y][x]
+                if c.ch == " " { continue }
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: termFont(bold: c.bold),
+                    .foregroundColor: (c.fg ?? color)
+                ]
+                String(c.ch).draw(at: NSPoint(x: inset + CGFloat(x) * cellW,
+                                              y: inset + CGFloat(y) * cellH), withAttributes: attrs)
+            }
+        }
+
+        // 3. Cursor
+        if blink {
+            color.setFill()
+            NSRect(x: inset + CGFloat(cursorX) * cellW, y: inset + CGFloat(cursorY) * cellH,
+                   width: cellW, height: cellH).fill()
+        }
+
+        // 4. Scanlines
+        if s.scanlines {
+            NSColor.black.withAlphaComponent(0.18).setFill()
+            var y: CGFloat = 0
+            while y < bounds.height { NSRect(x: 0, y: y, width: bounds.width, height: 1).fill(); y += 3 }
+        }
+    }
+
+    // MARK: Input
+
+    override func keyDown(with event: NSEvent) {
+        // Cmd shortcuts
+        if event.modifierFlags.contains(.command) {
+            if event.charactersIgnoringModifiers == "k" { clearTerminal(); return }
+            if event.charactersIgnoringModifiers == "v",
+               let s = NSPasteboard.general.string(forType: .string) { session.write(Data(s.replacingOccurrences(of: "\n", with: "\r").utf8)); return }
+        }
+
+        if event.modifierFlags.contains(.control),
+           let c = event.charactersIgnoringModifiers?.unicodeScalars.first?.value, c >= 97, c <= 122 {
+            session.write(Data([UInt8(c - 96)])); return
+        }
+
+        switch event.keyCode {
+        case 126: session.write(Data("\u{1B}[A".utf8))
+        case 125: session.write(Data("\u{1B}[B".utf8))
+        case 124: session.write(Data("\u{1B}[C".utf8))
+        case 123: session.write(Data("\u{1B}[D".utf8))
+        case 51:  session.write(Data([0x7F]))
+        case 36, 76: session.write(Data([0x0D]))
+        case 48:  session.write(Data([0x09]))
+        case 53:  session.write(Data([0x1B]))
+        case 117: session.write(Data("\u{1B}[3~".utf8))
+        case 115: session.write(Data("\u{1B}[H".utf8))
+        case 119: session.write(Data("\u{1B}[F".utf8))
+        default:
+            if let chars = event.characters { session.write(Data(chars.utf8)) }
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self) }
+}

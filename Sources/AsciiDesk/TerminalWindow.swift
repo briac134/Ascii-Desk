@@ -1,0 +1,142 @@
+import AppKit
+
+final class TerminalWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+final class TitleBarView: NSView {
+    var title: String = "" { didSet { needsDisplay = true } }
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let c = Settings.shared.terminalColor
+        c.withAlphaComponent(0.12).setFill()
+        bounds.fill()
+
+        let f = NSFont(name: "Menlo-Bold", size: 15) ?? .monospacedSystemFont(ofSize: 15, weight: .bold)
+        let str = NSAttributedString(string: title, attributes: [.font: f, .foregroundColor: c])
+        let h = str.size().height
+        str.draw(at: NSPoint(x: 10, y: (bounds.height - h) / 2))
+
+        // Decorative, non-functional buttons
+        let size: CGFloat = 20
+        var x = bounds.width - 8 - size * 3 - 8
+        for symbol in ["_", "□", "X"] {
+            let r = NSRect(x: x, y: (bounds.height - size) / 2, width: size, height: size)
+            c.setFill(); r.fill()
+            let a = NSAttributedString(string: symbol, attributes: [.font: f, .foregroundColor: NSColor.black])
+            let sz = a.size()
+            a.draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2))
+            x += size + 4
+        }
+        c.setStroke()
+        let p = NSBezierPath()
+        p.move(to: NSPoint(x: 0, y: bounds.height - 0.5))
+        p.line(to: NSPoint(x: bounds.width, y: bounds.height - 0.5))
+        p.stroke()
+    }
+}
+
+final class TerminalWindowController: NSObject, NSWindowDelegate {
+    let window: TerminalWindow
+    let terminal: TerminalView
+    private let titleBar = TitleBarView()
+    private let container = NSView()
+    private weak var manager: WallpaperManager?
+    private let titleHeight: CGFloat = 32
+
+    init(manager: WallpaperManager) {
+        self.manager = manager
+        let screen = NSScreen.main ?? NSScreen.screens.first
+        let screenFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+        let defaultFrame = NSRect(x: screenFrame.midX - 300, y: screenFrame.midY - 200,
+                                  width: 600, height: 400)
+        let s = Settings.shared
+        var frame = s.rememberPosition ? (s.savedTerminalFrame ?? defaultFrame) : defaultFrame
+        if let vf = screen?.visibleFrame, !vf.intersects(frame) { frame.origin = defaultFrame.origin }
+
+        window = TerminalWindow(contentRect: frame, styleMask: [.borderless, .resizable],
+                                backing: .buffered, defer: false)
+        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        window.isOpaque = true
+        window.backgroundColor = .black
+        window.hasShadow = false
+        window.minSize = NSSize(width: 300, height: 160)
+        window.isReleasedWhenClosed = false
+
+        terminal = TerminalView(frame: .zero)
+        super.init()
+        window.delegate = self
+
+        container.wantsLayer = true
+        container.layer?.borderWidth = 2
+        container.layer?.borderColor = s.terminalColor.cgColor
+        window.contentView = container
+
+        titleBar.title = s.terminalTitle
+        container.addSubview(titleBar)
+        container.addSubview(terminal)
+        layoutSubviews()
+
+        terminal.wallpaperProvider = { [weak self] in self?.currentWallpaper() }
+
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
+                                               name: Settings.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(clearNotification),
+                                               name: Notification.Name("AsciiDeskClearTerminal"), object: nil)
+        applyVisibility(makeKey: true)
+    }
+
+    private func layoutSubviews() {
+        let b = container.bounds
+        titleBar.frame = NSRect(x: 0, y: b.height - titleHeight, width: b.width, height: titleHeight)
+        titleBar.autoresizingMask = [.width, .minYMargin]
+        terminal.frame = NSRect(x: 0, y: 0, width: b.width, height: b.height - titleHeight)
+        terminal.autoresizingMask = [.width, .height]
+    }
+
+    /// Returns the wallpaper view and the rect (in its flipped coordinates) under the terminal area.
+    private func currentWallpaper() -> (AsciiWallpaperView, NSRect)? {
+        guard let (view, screen) = manager?.view(for: window.screen) else { return nil }
+        let termRectInWindow = terminal.convert(terminal.bounds, to: nil)
+        let onScreen = window.convertToScreen(termRectInWindow)
+        let x = onScreen.minX - screen.frame.minX
+        let yFromTop = screen.frame.maxY - onScreen.maxY
+        return (view, NSRect(x: x, y: yFromTop, width: onScreen.width, height: onScreen.height))
+    }
+
+    @objc private func clearNotification() { clear() }
+
+    @objc private func settingsChanged() {
+        titleBar.title = Settings.shared.terminalTitle
+        titleBar.needsDisplay = true
+        container.layer?.borderColor = Settings.shared.terminalColor.cgColor
+        applyVisibility(makeKey: false)
+    }
+
+    func applyVisibility(makeKey: Bool = false) {
+        if Settings.shared.showTerminal {
+            if !window.isVisible { window.orderFront(nil) }
+            if makeKey {
+                window.makeKey()
+                window.makeFirstResponder(terminal)
+            }
+        } else {
+            window.orderOut(nil)
+        }
+    }
+
+    func toggle() { Settings.shared.showTerminal.toggle() }
+    func clear() { terminal.clearTerminal() }
+
+    // MARK: NSWindowDelegate
+    func windowDidMove(_ notification: Notification) { persist(); terminal.needsDisplay = true }
+    func windowDidResize(_ notification: Notification) { persist(); terminal.needsDisplay = true }
+
+    private func persist() {
+        if Settings.shared.rememberPosition { Settings.shared.savedTerminalFrame = window.frame }
+    }
+}

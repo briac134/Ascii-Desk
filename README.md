@@ -1,0 +1,59 @@
+# AsciiDesk
+
+An interactive ASCII wallpaper for macOS. AsciiDesk replaces your desktop background with a
+live, generated ASCII-art scene and floats a real, working terminal on it. The terminal acts as
+a configurable-color filter over the ASCII art behind it. The wallpaper character color and
+background level are adjustable independently in Settings.
+
+## Features
+
+- ASCII wallpaper generated from any source image (outline mode, contrast, invert)
+- Sits behind desktop icons, on every screen and every Space
+- Real shell (`$SHELL`, login mode) through a pseudo-terminal
+- Draggable, resizable terminal window with a customizable title (window buttons are decorative)
+- Several styles and animations: static, flicker, glitch, mouse ripple
+- Menu bar app, hidden from the Dock
+- Settings: title, font and size, wallpaper/terminal colors, background level, style, animation, source image, terminal visibility, remembered position
+- "Clear terminal" from the menu bar, the settings window, or ⌘K
+
+## Requirements
+
+- macOS 12 Monterey or later (Apple Silicon)
+- Swift 5.7+ toolchain (Xcode Command Line Tools: `xcode-select --install`)
+
+## Build
+
+```sh
+make build     # release binary in .build/release/AsciiDesk
+make run       # build and run
+make app       # create AsciiDesk.app (no Dock icon, ad-hoc signed)
+make install   # copy AsciiDesk.app to /Applications
+make clean
+```
+
+## Usage
+
+Launch the app; a `>_` icon appears in the menu bar.
+
+| Action                  | How                                     |
+|-------------------------|-----------------------------------------|
+| Show / hide terminal    | Menu bar > Show / Hide Terminal         |
+| Clear terminal          | Menu bar > Clear Terminal, or ⌘K        |
+| Change image, style…    | Menu bar > Settings…                    |
+| Quit                    | Menu bar > Quit AsciiDesk               |
+
+## Limitations
+
+- The built-in terminal emulator covers common VT100/ANSI sequences (cursor movement, colors,
+  erase). Full-screen apps such as `vim` or `htop` may render imperfectly.
+- No scrollback buffer yet.
+- ANSI colors are mapped to a theme-tinted palette.
+
+## Roadmap
+
+- Scrollback and text selection
+- More ASCII styles and animations
+
+## License
+
+MIT

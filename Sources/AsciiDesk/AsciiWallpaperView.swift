@@ -1,0 +1,162 @@
+import AppKit
+
+/// Renders the ASCII wallpaper. Can render in two modes:
+/// - full: white ASCII on background
+/// - filtered: ASCII drawn in green but only inside a clip rect (used by the terminal)
+final class AsciiWallpaperView: NSView {
+
+    private var grid: AsciiGrid?
+    private var cellSize = NSSize(width: 5, height: 9)
+    private var timer: Timer?
+    private var mouseLocation = NSPoint(x: -1000, y: -1000)
+    private var phase: Double = 0
+
+    override var isFlipped: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged),
+                                               name: Settings.changed, object: nil)
+        rebuild()
+        restartTimer()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    deinit { timer?.invalidate() }
+
+    override func layout() {
+        super.layout()
+        rebuild()
+    }
+
+    @objc private func settingsChanged() {
+        rebuild()
+        restartTimer()
+        needsDisplay = true
+    }
+
+    private func restartTimer() {
+        timer?.invalidate()
+        let s = Settings.shared
+        guard s.animation != .none else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.phase += 0.05
+            self.needsDisplay = true
+        }
+    }
+
+    /// Called by the manager when the global mouse moves.
+    func updateMouse(_ screenPoint: NSPoint) {
+        guard let w = window else { return }
+        let inWindow = w.convertFromScreen(NSRect(origin: screenPoint, size: .zero)).origin
+        mouseLocation = convert(inWindow, from: nil)
+        if Settings.shared.animation == .mouseReveal { needsDisplay = true }
+    }
+
+    private func font() -> NSFont {
+        let s = Settings.shared
+        return NSFont(name: s.fontName, size: CGFloat(s.fontSize))
+            ?? NSFont.monospacedSystemFont(ofSize: CGFloat(s.fontSize), weight: .regular)
+    }
+
+    private func rebuild() {
+        let s = Settings.shared
+        let f = font()
+        let sample = NSAttributedString(string: "M", attributes: [.font: f])
+        let size = sample.size()
+        cellSize = NSSize(width: max(2, size.width), height: max(3, size.height * 0.9))
+
+        let cols = max(1, Int(bounds.width / cellSize.width))
+        let rows = max(1, Int(bounds.height / cellSize.height))
+
+        let image: NSImage
+        if let p = s.sourceImagePath, let img = NSImage(contentsOfFile: p) {
+            image = img
+        } else {
+            image = AsciiGenerator.placeholderImage(size: NSSize(width: 1600, height: 900))
+        }
+
+        grid = AsciiGenerator.generate(image: image, cols: cols, rows: rows,
+                                       style: s.style, contrast: s.contrast,
+                                       invert: s.invert, edgeOnly: s.edgeOnly)
+        needsDisplay = true
+    }
+
+    // MARK: - Drawing
+
+    /// Draw the grid with the given color. `clip` limits drawing (in view coords).
+    func drawGrid(in dirty: NSRect, color: NSColor, clip: NSRect? = nil) {
+        guard let grid else { return }
+        let f = font()
+        let s = Settings.shared
+
+        let startCol = max(0, Int(dirty.minX / cellSize.width))
+        let endCol = min(grid.cols - 1, Int(dirty.maxX / cellSize.width))
+        let startRow = max(0, Int(dirty.minY / cellSize.height))
+        let endRow = min(grid.rows - 1, Int(dirty.maxY / cellSize.height))
+        guard startCol <= endCol, startRow <= endRow else { return }
+
+        for row in startRow...endRow {
+            for col in startCol...endCol {
+                let i = row * grid.cols + col
+                let ch = grid.chars[i]
+                if ch == " " { continue }
+
+                let x = CGFloat(col) * cellSize.width
+                let y = CGFloat(row) * cellSize.height
+                if let clip, !clip.intersects(NSRect(x: x, y: y, width: cellSize.width, height: cellSize.height)) { continue }
+
+                var drawChar = ch
+                var alpha: CGFloat = 0.35 + 0.65 * CGFloat(grid.brightness[i])
+
+                switch s.animation {
+                case .flicker:
+                    let n = sin(phase * 3 + Double(col) * 0.7 + Double(row) * 1.3)
+                    alpha *= CGFloat(0.75 + 0.25 * n)
+                case .glitch:
+                    let h = (col &* 73856093) ^ (row &* 19349663) ^ Int(phase * 4)
+                    if h % 97 == 0 {
+                        let ramp = s.style.ramp
+                        drawChar = ramp[Int(UInt(bitPattern: h) % UInt(ramp.count))]
+                    }
+                case .mouseReveal:
+                    let dx = Double(x - mouseLocation.x), dy = Double(y - mouseLocation.y)
+                    let dist = sqrt(dx * dx + dy * dy)
+                    let wave = sin(dist * 0.05 - phase * 6) * exp(-dist / 250)
+                    alpha = min(1, max(0.1, alpha + CGFloat(wave) * 0.6))
+                    if dist < 80 {
+                        let ramp = s.style.ramp
+                        drawChar = ramp[(Int(dist) + Int(phase * 10)) % ramp.count]
+                    }
+                case .none: break
+                }
+
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: f,
+                    .foregroundColor: color.withAlphaComponent(alpha)
+                ]
+                String(drawChar).draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+            }
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor(white: Settings.shared.backgroundWhite, alpha: 1).setFill()
+        dirtyRect.fill()
+        drawGrid(in: dirtyRect, color: Settings.shared.asciiColor)
+    }
+
+    // MARK: - Filtered snapshot for terminal
+
+    /// Draws the green-filtered portion of the wallpaper corresponding to a screen rect.
+    func drawFiltered(into rect: NSRect, from wallpaperRect: NSRect, color: NSColor) {
+        // `wallpaperRect` is in this view's (flipped) coordinates; `rect` is the destination.
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.saveGState()
+        ctx.clip(to: rect)
+        ctx.translateBy(x: rect.minX - wallpaperRect.minX, y: rect.minY - wallpaperRect.minY)
+        drawGrid(in: wallpaperRect, color: color, clip: wallpaperRect)
+        ctx.restoreGState()
+    }
+}
