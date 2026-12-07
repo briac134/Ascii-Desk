@@ -131,58 +131,80 @@ final class SettingsWindowController: NSObject {
         blurSlider.target = self; blurSlider.action = #selector(changed)
         background.target = self; background.action = #selector(changed)
 
-        let stack = NSStackView(views: [
-            row("Terminal title", titleField),
-            row("Source image", imageRow),
-            row("", imageLabel),
-            cropTitle,
-            cropPreview,
-            row("Crop zoom", cropZoom),
-            row("Crop horizontal", cropHorizontal),
-            row("Crop vertical", cropVertical),
-            row("Font", fontPopup),
-            row("Font size", sizeField),
-            row("Terminal header size", terminalTitleFontSize),
-            row("Header button style", terminalButtonStylePopup),
-            row("Header button size", terminalButtonSize),
-            row("Terminal text weight", terminalFontWeightPopup),
-            row("Terminal line spacing", terminalLineSpacing),
-            row("Terminal character spacing", terminalCharacterSpacing),
-            row("Terminal corner radius", terminalCornerRadius),
-            row("ASCII style", stylePopup),
-            row("Animation", animPopup),
-            row("Contrast", contrast),
-            row("Subject edge threshold", subjectMaskThreshold),
-            row("Terminal backdrop opacity", terminalOpacity),
-            row("Terminal text color", colorWell),
-            row("Terminal tint", terminalTintWell),
-            row("Terminal border color", terminalBorderWell),
-            row("Filter color", filterColorWell),
-            row("Wallpaper ASCII color", asciiColorWell),
-            row("Wallpaper background color", wallpaperColorWell),
-            row("Focus blur intensity", blurSlider),
-            row("Background level", background),
-            row("", convertCheck),
-            row("", invertCheck),
-            row("", subjectDetectionCheck),
-            row("", scanCheck),
-            row("", showCheck),
-            row("", rememberCheck),
-            row("", clearBtn),
-        ])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.distribution = .fill
-        stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+        let categories: [(String, [NSView])] = [
+            ("General", [
+                row("Terminal title", titleField),
+                row("", clearBtn),
+            ]),
+            ("Wallpaper", [
+                row("Source image", imageRow),
+                row("", imageLabel),
+                cropTitle,
+                cropPreview,
+                row("Crop zoom", cropZoom),
+                row("Crop horizontal", cropHorizontal),
+                row("Crop vertical", cropVertical),
+                row("ASCII style", stylePopup),
+                row("Animation", animPopup),
+                row("Contrast", contrast),
+                row("Background level", background),
+                row("Wallpaper ASCII color", asciiColorWell),
+                row("Wallpaper background color", wallpaperColorWell),
+                row("Subject edge threshold", subjectMaskThreshold),
+                row("", convertCheck),
+                row("", invertCheck),
+                row("", subjectDetectionCheck),
+            ]),
+            ("Terminal", [
+                row("", showCheck),
+                row("", rememberCheck),
+                row("Terminal backdrop opacity", terminalOpacity),
+                row("Terminal text color", colorWell),
+                row("Terminal tint", terminalTintWell),
+                row("Filter color", filterColorWell),
+                row("Terminal border color", terminalBorderWell),
+                row("Focus blur intensity", blurSlider),
+                row("", scanCheck),
+            ]),
+            ("Font", [
+                row("ASCII font", fontPopup),
+                row("Font size", sizeField),
+                row("Terminal text weight", terminalFontWeightPopup),
+                row("Terminal line spacing", terminalLineSpacing),
+                row("Terminal character spacing", terminalCharacterSpacing),
+            ]),
+            ("Window", [
+                row("Terminal corner radius", terminalCornerRadius),
+                row("Terminal header size", terminalTitleFontSize),
+                row("Header button style", terminalButtonStylePopup),
+                row("Header button size", terminalButtonSize),
+            ]),
+        ]
 
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 780))
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
-        scroll.documentView = stack
-        window.contentView = scroll
-        window.setContentSize(NSSize(width: 600, height: 780))
+        let tabs = NSTabView(frame: NSRect(x: 0, y: 0, width: 720, height: 620))
+        tabs.tabViewType = .topTabs
+        tabs.autoresizingMask = [.width, .height]
+        for (title, controls) in categories {
+            let stack = NSStackView(views: controls)
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.distribution = .fill
+            stack.spacing = 10
+            stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 720, height: 590))
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            let contentWidth: CGFloat = 680
+            stack.frame = NSRect(x: 0, y: 0, width: contentWidth, height: stack.fittingSize.height)
+            scroll.documentView = stack
+            let item = NSTabViewItem(identifier: title)
+            item.label = title
+            item.view = scroll
+            tabs.addTabViewItem(item)
+        }
+        window.contentView = tabs
+        window.setContentSize(NSSize(width: 720, height: 620))
     }
 
     private func load() {
