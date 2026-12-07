@@ -11,7 +11,7 @@ final class TitleBarView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        let c = Settings.shared.terminalColor
+        let c = Settings.shared.terminalTextColor
         c.withAlphaComponent(0.12).setFill()
         bounds.fill()
 
@@ -44,6 +44,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     let terminal: TerminalView
     private let titleBar = TitleBarView()
     private let container = NSView()
+    private let blurView = NSVisualEffectView()
     private weak var manager: WallpaperManager?
     private let titleHeight: CGFloat = 32
 
@@ -60,10 +61,11 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         window = TerminalWindow(contentRect: frame, styleMask: [.borderless, .resizable],
                                 backing: .buffered, defer: false)
         window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        window.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle, .fullScreenAuxiliary]
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
+        window.isMovableByWindowBackground = true
         window.minSize = NSSize(width: 300, height: 160)
         window.isReleasedWhenClosed = false
 
@@ -73,10 +75,15 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
 
         container.wantsLayer = true
         container.layer?.borderWidth = 2
-        container.layer?.borderColor = s.terminalColor.cgColor
+        container.layer?.borderColor = s.terminalTintColor.cgColor
         window.contentView = container
 
         titleBar.title = s.terminalTitle
+        blurView.blendingMode = .behindWindow
+        blurView.material = .hudWindow
+        blurView.state = .inactive
+        blurView.alphaValue = 0
+        container.addSubview(blurView)
         container.addSubview(titleBar)
         container.addSubview(terminal)
         layoutSubviews()
@@ -94,6 +101,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         let b = container.bounds
         titleBar.frame = NSRect(x: 0, y: b.height - titleHeight, width: b.width, height: titleHeight)
         titleBar.autoresizingMask = [.width, .minYMargin]
+        blurView.frame = NSRect(x: 0, y: 0, width: b.width, height: b.height - titleHeight)
+        blurView.autoresizingMask = [.width, .height]
         terminal.frame = NSRect(x: 0, y: 0, width: b.width, height: b.height - titleHeight)
         terminal.autoresizingMask = [.width, .height]
     }
@@ -113,7 +122,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     @objc private func settingsChanged() {
         titleBar.title = Settings.shared.terminalTitle
         titleBar.needsDisplay = true
-        container.layer?.borderColor = Settings.shared.terminalColor.cgColor
+        container.layer?.borderColor = Settings.shared.terminalTintColor.cgColor
+        updateFocus(window.isKeyWindow)
         applyVisibility(makeKey: false)
     }
 
@@ -134,7 +144,15 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
 
     // MARK: NSWindowDelegate
     func windowDidMove(_ notification: Notification) { persist(); terminal.needsDisplay = true }
-    func windowDidResize(_ notification: Notification) { persist(); terminal.needsDisplay = true }
+    func windowDidResize(_ notification: Notification) { persist(); layoutSubviews(); terminal.needsDisplay = true }
+    func windowDidBecomeKey(_ notification: Notification) { updateFocus(true) }
+    func windowDidResignKey(_ notification: Notification) { updateFocus(false) }
+
+    private func updateFocus(_ focused: Bool) {
+        blurView.state = focused ? .active : .inactive
+        blurView.alphaValue = focused ? CGFloat(Settings.shared.blurIntensity) : 0
+        terminal.needsDisplay = true
+    }
 
     private func persist() {
         if Settings.shared.rememberPosition { Settings.shared.savedTerminalFrame = window.frame }

@@ -11,15 +11,19 @@ final class SettingsWindowController: NSObject {
     private let stylePopup = NSPopUpButton()
     private let animPopup = NSPopUpButton()
     private let contrast = NSSlider(value: 1.2, minValue: 0.5, maxValue: 2.5, target: nil, action: nil)
-    private let outlineThreshold = NSSlider(value: 0.12, minValue: 0.02, maxValue: 0.5, target: nil, action: nil)
+    private let silhouetteThreshold = NSSlider(value: 0.12, minValue: 0.02, maxValue: 0.5, target: nil, action: nil)
     private let terminalOpacity = NSSlider(value: 0.78, minValue: 0.25, maxValue: 1, target: nil, action: nil)
     private let convertCheck = NSButton(checkboxWithTitle: "Convert to ASCII", target: nil, action: nil)
     private let invertCheck = NSButton(checkboxWithTitle: "Invert", target: nil, action: nil)
-    private let edgeCheck = NSButton(checkboxWithTitle: "Outline only (edge detection)", target: nil, action: nil)
+    private let silhouetteCheck = NSButton(checkboxWithTitle: "Silhouette detection", target: nil, action: nil)
     private let showCheck = NSButton(checkboxWithTitle: "Show terminal window", target: nil, action: nil)
     private let rememberCheck = NSButton(checkboxWithTitle: "Remember terminal position", target: nil, action: nil)
     private let scanCheck = NSButton(checkboxWithTitle: "CRT scanlines", target: nil, action: nil)
     private let colorWell = NSColorWell()
+    private let terminalTintWell = NSColorWell()
+    private let filterColorWell = NSColorWell()
+    private let wallpaperColorWell = NSColorWell()
+    private let blurSlider = NSSlider(value: 0.55, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let asciiColorWell = NSColorWell()
     private let background = NSSlider(value: 0, minValue: 0, maxValue: 0.5, target: nil, action: nil)
     private let imageLabel = NSTextField(labelWithString: "")
@@ -62,11 +66,13 @@ final class SettingsWindowController: NSObject {
         titleField.widthAnchor.constraint(equalToConstant: 220).isActive = true
         sizeField.widthAnchor.constraint(equalToConstant: 60).isActive = true
         contrast.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        colorWell.widthAnchor.constraint(equalToConstant: 60).isActive = true
-        asciiColorWell.widthAnchor.constraint(equalToConstant: 60).isActive = true
+        for well in [colorWell, terminalTintWell, filterColorWell, wallpaperColorWell, asciiColorWell] {
+            well.widthAnchor.constraint(equalToConstant: 60).isActive = true
+        }
         background.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        outlineThreshold.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        silhouetteThreshold.widthAnchor.constraint(equalToConstant: 220).isActive = true
         terminalOpacity.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        blurSlider.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
         let chooseImage = NSButton(title: "Choose source image…", target: self, action: #selector(pickImage))
         let resetImage = NSButton(title: "Reset", target: self, action: #selector(resetImageAction))
@@ -77,13 +83,17 @@ final class SettingsWindowController: NSObject {
         for p in [fontPopup, stylePopup, animPopup] { p.target = self; p.action = #selector(changed) }
         sizeField.target = self; sizeField.action = #selector(changed)
         contrast.target = self; contrast.action = #selector(changed)
-        outlineThreshold.target = self; outlineThreshold.action = #selector(changed)
+        silhouetteThreshold.target = self; silhouetteThreshold.action = #selector(changed)
         terminalOpacity.target = self; terminalOpacity.action = #selector(changed)
-        for c in [invertCheck, edgeCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
+        for c in [invertCheck, silhouetteCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
             c.target = self; c.action = #selector(changed)
         }
         colorWell.target = self; colorWell.action = #selector(changed)
         asciiColorWell.target = self; asciiColorWell.action = #selector(changed)
+        terminalTintWell.target = self; terminalTintWell.action = #selector(changed)
+        filterColorWell.target = self; filterColorWell.action = #selector(changed)
+        wallpaperColorWell.target = self; wallpaperColorWell.action = #selector(changed)
+        blurSlider.target = self; blurSlider.action = #selector(changed)
         background.target = self; background.action = #selector(changed)
 
         let stack = NSStackView(views: [
@@ -93,16 +103,20 @@ final class SettingsWindowController: NSObject {
             row("ASCII style", stylePopup),
             row("Animation", animPopup),
             row("Contrast", contrast),
-            row("Outline threshold", outlineThreshold),
+            row("Silhouette threshold", silhouetteThreshold),
             row("Terminal backdrop opacity", terminalOpacity),
-            row("Terminal text/filter color", colorWell),
+            row("Terminal text color", colorWell),
+            row("Terminal tint", terminalTintWell),
+            row("Filter color", filterColorWell),
             row("Wallpaper ASCII color", asciiColorWell),
+            row("Wallpaper background color", wallpaperColorWell),
+            row("Focus blur intensity", blurSlider),
             row("Background level", background),
             row("Source image", imageRow),
             row("", convertCheck),
             row("", imageLabel),
             row("", invertCheck),
-            row("", edgeCheck),
+            row("", silhouetteCheck),
             row("", scanCheck),
             row("", showCheck),
             row("", rememberCheck),
@@ -114,8 +128,13 @@ final class SettingsWindowController: NSObject {
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
 
-        window.contentView = stack
-        window.setContentSize(stack.fittingSize)
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 500, height: 650))
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
+        scroll.documentView = stack
+        window.contentView = scroll
+        window.setContentSize(NSSize(width: 500, height: 650))
     }
 
     private func load() {
@@ -125,15 +144,19 @@ final class SettingsWindowController: NSObject {
         stylePopup.selectItem(withTitle: s.style.rawValue)
         animPopup.selectItem(withTitle: s.animation.rawValue)
         contrast.doubleValue = s.contrast
-        outlineThreshold.doubleValue = s.outlineThreshold
+        silhouetteThreshold.doubleValue = s.silhouetteThreshold
         terminalOpacity.doubleValue = s.terminalBackgroundOpacity
         convertCheck.state = s.convertToASCII ? .on : .off
         invertCheck.state = s.invert ? .on : .off
-        edgeCheck.state = s.edgeOnly ? .on : .off
+        silhouetteCheck.state = s.silhouetteOnly ? .on : .off
         scanCheck.state = s.scanlines ? .on : .off
         showCheck.state = s.showTerminal ? .on : .off
         rememberCheck.state = s.rememberPosition ? .on : .off
-        colorWell.color = s.terminalColor
+        colorWell.color = s.terminalTextColor
+        terminalTintWell.color = s.terminalTintColor
+        filterColorWell.color = s.filterColor
+        wallpaperColorWell.color = s.wallpaperColor
+        blurSlider.doubleValue = s.blurIntensity
         asciiColorWell.color = s.asciiColor
         background.doubleValue = s.backgroundWhite
         imageLabel.stringValue = s.sourceImagePath.map { ($0 as NSString).lastPathComponent } ?? "Built-in placeholder"
@@ -146,16 +169,20 @@ final class SettingsWindowController: NSObject {
         if let t = stylePopup.titleOfSelectedItem, let v = AsciiStyle(rawValue: t) { s.style = v }
         if let t = animPopup.titleOfSelectedItem, let v = AnimationMode(rawValue: t) { s.animation = v }
         s.contrast = contrast.doubleValue
-        s.outlineThreshold = outlineThreshold.doubleValue
+        s.silhouetteThreshold = silhouetteThreshold.doubleValue
         s.terminalBackgroundOpacity = terminalOpacity.doubleValue
         s.convertToASCII = convertCheck.state == .on
         s.invert = invertCheck.state == .on
-        s.edgeOnly = edgeCheck.state == .on
+        s.silhouetteOnly = silhouetteCheck.state == .on
         s.scanlines = scanCheck.state == .on
         s.showTerminal = showCheck.state == .on
         s.rememberPosition = rememberCheck.state == .on
         if !s.rememberPosition { s.savedTerminalFrame = nil }
-        s.terminalColor = colorWell.color
+        s.terminalTextColor = colorWell.color
+        s.terminalTintColor = terminalTintWell.color
+        s.filterColor = filterColorWell.color
+        s.wallpaperColor = wallpaperColorWell.color
+        s.blurIntensity = blurSlider.doubleValue
         s.asciiColor = asciiColorWell.color
         s.backgroundWhite = background.doubleValue
     }
@@ -164,15 +191,99 @@ final class SettingsWindowController: NSObject {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.image]
         p.canChooseDirectories = false
-        if p.runModal() == .OK, let url = p.url {
-            s.sourceImagePath = url.path
-            load()
+        if p.runModal() == .OK, let url = p.url, let image = NSImage(contentsOf: url) {
+            let crop = CropSelectionController(image: image).run()
+            if let crop { s.sourceImagePath = url.path; s.cropRect = crop; load() }
         }
     }
 
-    @objc private func resetImageAction() { s.sourceImagePath = nil; load() }
+    @objc private func resetImageAction() { s.sourceImagePath = nil; s.cropRect = nil; load() }
 
     @objc private func clearAction() {
         NotificationCenter.default.post(name: Notification.Name("AsciiDeskClearTerminal"), object: nil)
+    }
+}
+
+/// Simple crop picker: zoom plus horizontal/vertical positioning with a live overlay preview.
+private final class CropSelectionController: NSObject {
+    private let image: NSImage
+    private let panel: NSWindow
+    private let preview: CropPreviewView
+    private let zoom = NSSlider(value: 1, minValue: 1, maxValue: 4, target: nil, action: nil)
+    private let horizontal = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let vertical = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private var result: CGRect?
+
+    init(image: NSImage) {
+        self.image = image
+        preview = CropPreviewView(frame: NSRect(x: 0, y: 0, width: 360, height: 200), image: image)
+        panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 370),
+                         styleMask: [.titled], backing: .buffered, defer: false)
+        super.init()
+        panel.title = "Choose image crop"
+        zoom.target = self; zoom.action = #selector(sliderChanged)
+        horizontal.target = self; horizontal.action = #selector(sliderChanged)
+        vertical.target = self; vertical.action = #selector(sliderChanged)
+        let ok = NSButton(title: "Use crop", target: self, action: #selector(accept))
+        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
+        let buttons = NSStackView(views: [cancel, ok]); buttons.orientation = .horizontal; buttons.alignment = .centerY
+        let stack = NSStackView(views: [preview, row("Zoom", zoom), row("Horizontal", horizontal), row("Vertical", vertical), buttons])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 16, right: 20)
+        zoom.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        horizontal.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        vertical.widthAnchor.constraint(equalToConstant: 340).isActive = true
+        panel.contentView = stack
+        panel.setContentSize(stack.fittingSize)
+        refresh()
+    }
+
+    private func row(_ title: String, _ control: NSView) -> NSView {
+        let label = NSTextField(labelWithString: title); label.widthAnchor.constraint(equalToConstant: 75).isActive = true
+        let stack = NSStackView(views: [label, control]); stack.orientation = .horizontal; stack.spacing = 8
+        return stack
+    }
+    @objc private func sliderChanged() { refresh() }
+    private func refresh() {
+        let screen = NSScreen.main?.frame.size ?? NSSize(width: 16, height: 9)
+        let imageSize = image.size
+        let aspect = (screen.width / max(1, screen.height)) * (imageSize.height / max(1, imageSize.width))
+        var w: CGFloat = 1, h: CGFloat = 1
+        if aspect >= 1 { h = 1 / aspect } else { w = aspect }
+        w /= CGFloat(zoom.doubleValue); h /= CGFloat(zoom.doubleValue)
+        let x = CGFloat(horizontal.doubleValue) * (1 - w), y = CGFloat(vertical.doubleValue) * (1 - h)
+        preview.crop = CGRect(x: x, y: y, width: w, height: h); preview.needsDisplay = true
+        result = preview.crop
+    }
+    func run() -> CGRect? {
+        NSApp.activate(ignoringOtherApps: true)
+        panel.center()
+        let response = NSApp.runModal(for: panel)
+        panel.orderOut(nil)
+        return response == .OK ? result : nil
+    }
+    @objc private func accept() { NSApp.stopModal(withCode: .OK) }
+    @objc private func cancel() { NSApp.stopModal(withCode: .cancel) }
+}
+
+private final class CropPreviewView: NSView {
+    let image: NSImage
+    var crop = CGRect(x: 0, y: 0, width: 1, height: 1)
+    init(frame: NSRect, image: NSImage) { self.image = image; super.init(frame: frame) }
+    required init?(coder: NSCoder) { fatalError() }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.black.setFill(); bounds.fill()
+        let sourceAspect = image.size.width / max(1, image.size.height)
+        let boxAspect = bounds.width / max(1, bounds.height)
+        var imageRect = bounds
+        if sourceAspect > boxAspect { imageRect.size.height = bounds.width / sourceAspect; imageRect.origin.y = bounds.midY - imageRect.height / 2 }
+        else { imageRect.size.width = bounds.height * sourceAspect; imageRect.origin.x = bounds.midX - imageRect.width / 2 }
+        image.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1)
+        let r = NSRect(x: imageRect.minX + crop.minX * imageRect.width,
+                       y: imageRect.maxY - (crop.minY + crop.height) * imageRect.height,
+                       width: crop.width * imageRect.width, height: crop.height * imageRect.height)
+        NSColor.black.withAlphaComponent(0.45).setFill()
+        let shade = NSBezierPath(rect: bounds); shade.appendRect(r); shade.windingRule = .evenOdd; shade.fill()
+        NSColor.systemGreen.setStroke(); NSBezierPath(rect: r).stroke()
     }
 }

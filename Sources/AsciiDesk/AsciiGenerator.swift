@@ -17,11 +17,23 @@ enum AsciiGenerator {
                          style: AsciiStyle,
                          contrast: Double,
                          invert: Bool,
-                         edgeOnly: Bool,
-                         outlineThreshold: Double = 0.12) -> AsciiGrid? {
+                         silhouetteOnly: Bool,
+                         silhouetteThreshold: Double = 0.12,
+                         cropRect: CGRect? = nil,
+                         cellAspect: CGFloat = 1) -> AsciiGrid? {
 
         guard cols > 0, rows > 0,
-              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+              let original = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let cg: CGImage
+        if let cropRect {
+            let nx = min(1, max(0, cropRect.minX)), ny = min(1, max(0, cropRect.minY))
+            let nw = min(1 - nx, max(0.01, cropRect.width)), nh = min(1 - ny, max(0.01, cropRect.height))
+            let pixelRect = CGRect(x: nx * CGFloat(original.width), y: (1 - ny - nh) * CGFloat(original.height),
+                                   width: nw * CGFloat(original.width), height: nh * CGFloat(original.height)).integral
+                .intersection(CGRect(x: 0, y: 0, width: CGFloat(original.width), height: CGFloat(original.height)))
+            guard !pixelRect.isEmpty, let cropped = original.cropping(to: pixelRect) else { return nil }
+            cg = cropped
+        } else { cg = original }
 
         // Render the image "aspect fill" into a cols x rows grayscale buffer.
         let space = CGColorSpaceCreateDeviceGray()
@@ -35,11 +47,13 @@ enum AsciiGenerator {
             ctx.setFillColor(gray: invert ? 1 : 0, alpha: 1)
             ctx.fill(CGRect(x: 0, y: 0, width: cols, height: rows))
             let iw = CGFloat(cg.width), ih = CGFloat(cg.height)
-            let scale = max(CGFloat(cols) / iw, CGFloat(rows) / ih)
+            let virtualH = CGFloat(rows) * max(0.1, cellAspect)
+            let scale = max(CGFloat(cols) / iw, virtualH / ih)
             let w = iw * scale, h = ih * scale
-            ctx.draw(cg, in: CGRect(x: (CGFloat(cols) - w) / 2,
-                                    y: (CGFloat(rows) - h) / 2,
-                                    width: w, height: h))
+            let drawRect = CGRect(x: (CGFloat(cols) - w) / 2,
+                                  y: (virtualH - h) / 2 / max(0.1, cellAspect),
+                                  width: w, height: h / max(0.1, cellAspect))
+            ctx.draw(cg, in: drawRect)
             return true
         }
         guard rendered else { return nil }
@@ -52,68 +66,62 @@ enum AsciiGenerator {
         let c = Float(contrast)
         lum = lum.map { min(1, max(0, ($0 - 0.5) * c + 0.5)) }
 
-        // Smooth small texture/noise before Sobel, then keep only significant,
-        // connected gradients. This leaves flat regions as true spaces.
-        if edgeOnly {
-            var blurred = [Float](repeating: 0, count: lum.count)
-            if rows > 2 && cols > 2 {
-                for y in 1..<(rows - 1) {
-                    for x in 1..<(cols - 1) {
-                        let i = y * cols + x
-                        blurred[i] = (lum[i - cols - 1] + 2 * lum[i - cols] + lum[i - cols + 1]
-                            + 2 * lum[i - 1] + 4 * lum[i] + 2 * lum[i + 1]
-                            + lum[i + cols - 1] + 2 * lum[i + cols] + lum[i + cols + 1]) / 16
+        // Silhouette mask: estimate a simple background from the image border, threshold
+        // color/luminance distance, then keep only the largest 4-connected subject region.
+        if silhouetteOnly {
+            let border = (0..<lum.count).filter { i in
+                let x = i % cols, y = i / cols
+                return x == 0 || y == 0 || x == cols - 1 || y == rows - 1
+            }
+            let bg = border.isEmpty ? 0 : border.map { lum[$0] }.sorted()[border.count / 2]
+            let threshold = max(Float(silhouetteThreshold), 0.06)
+            let maskSeed = lum.map { abs($0 - bg) >= threshold }
+            var mask = maskSeed
+            // Remove isolated specks before connected-component selection.
+            if cols > 2 && rows > 2 {
+                var cleaned = mask
+                for y in 1..<(rows - 1) { for x in 1..<(cols - 1) {
+                    let i = y * cols + x
+                    var neighbors = 0
+                    for dy in -1...1 { for dx in -1...1 where dx != 0 || dy != 0 {
+                        if mask[(y + dy) * cols + x + dx] { neighbors += 1 }
+                    } }
+                    if neighbors < 2 { cleaned[i] = false }
+                } }
+                mask = cleaned
+            }
+            var visited = [Bool](repeating: false, count: mask.count)
+            var largest: [Int] = []
+            for seed in mask.indices where mask[seed] && !visited[seed] {
+                var queue = [seed], component: [Int] = [], cursor = 0
+                visited[seed] = true
+                while cursor < queue.count {
+                    let i = queue[cursor]; cursor += 1; component.append(i)
+                    let x = i % cols, y = i / cols
+                    for (nx, ny) in [(x-1,y),(x+1,y),(x,y-1),(x,y+1)] where nx >= 0 && nx < cols && ny >= 0 && ny < rows {
+                        let j = ny * cols + nx
+                        if mask[j] && !visited[j] { visited[j] = true; queue.append(j) }
                     }
                 }
+                if component.count > largest.count { largest = component }
             }
-            // Preserve the image boundary through a 3x3 replicated-edge blur.
-            if rows > 0 && cols > 0 {
-                for y in 0..<rows where y == 0 || y == rows - 1 {
-                    for x in 0..<cols { blurred[y * cols + x] = lum[y * cols + x] }
-                }
-                for y in 1..<max(1, rows - 1) where cols > 0 {
-                    blurred[y * cols] = lum[y * cols]
-                    if cols > 1 { blurred[y * cols + cols - 1] = lum[y * cols + cols - 1] }
-                }
-            }
-            var magnitude = [Float](repeating: 0, count: lum.count)
-            if rows > 2 && cols > 2 {
-                for y in 1..<(rows - 1) {
-                    for x in 1..<(cols - 1) {
-                        func p(_ dx: Int, _ dy: Int) -> Float { blurred[(y + dy) * cols + (x + dx)] }
-                        let gx = -p(-1,-1) - 2*p(-1,0) - p(-1,1) + p(1,-1) + 2*p(1,0) + p(1,1)
-                        let gy = -p(-1,-1) - 2*p(0,-1) - p(1,-1) + p(-1,1) + 2*p(0,1) + p(1,1)
-                        magnitude[y * cols + x] = min(1, sqrt(gx * gx + gy * gy) * 0.5)
-                    }
-                }
-            }
-            let peak = magnitude.max() ?? 0
-            let threshold = max(Float(outlineThreshold), peak * 0.10)
-            var mask = magnitude.map { $0 >= threshold && $0 > 0 }
-            if rows > 2 && cols > 2 {
-                for y in 1..<(rows - 1) {
-                    for x in 1..<(cols - 1) {
-                        let i = y * cols + x
-                        if mask[i] {
-                            var neighbors = 0
-                            for dy in -1...1 { for dx in -1...1 where dx != 0 || dy != 0 {
-                                if mask[(y + dy) * cols + x + dx] { neighbors += 1 }
-                            } }
-                            if neighbors < 2 { mask[i] = false }
-                        }
-                    }
-                }
-            }
-            lum = magnitude.enumerated().map { i, value in
-                guard mask[i] else { return 0 }
-                return min(1, max(0, (value - threshold) / max(0.001, 1 - threshold)))
+            var subject = [Bool](repeating: false, count: mask.count)
+            for i in largest { subject[i] = true }
+            // Render only the outer boundary of the retained subject; eliminate interior texture.
+            lum = subject.enumerated().map { i, inside in
+                guard inside else { return 0 }
+                let x = i % cols, y = i / cols
+                let boundary = x == 0 || y == 0 || x == cols - 1 || y == rows - 1
+                    || !subject[y * cols + max(0, x - 1)] || !subject[y * cols + min(cols - 1, x + 1)]
+                    || !subject[max(0, y - 1) * cols + x] || !subject[min(rows - 1, y + 1) * cols + x]
+                return boundary ? 1 : 0
             }
         }
 
         let ramp = style.ramp
         var chars = [Character](repeating: " ", count: lum.count)
         for i in 0..<lum.count {
-            if edgeOnly && lum[i] <= 0 { continue }
+            if silhouetteOnly && lum[i] <= 0 { continue }
             let idx = Int(lum[i] * Float(ramp.count - 1))
             chars[i] = ramp[max(0, min(ramp.count - 1, idx))]
         }

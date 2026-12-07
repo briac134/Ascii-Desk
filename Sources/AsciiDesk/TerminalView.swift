@@ -67,8 +67,8 @@ final class TerminalView: NSView {
 
     private func recomputeMetrics() {
         let f = termFont()
-        let sz = NSAttributedString(string: "M", attributes: [.font: f]).size()
-        cellW = ceil(sz.width); cellH = ceil(sz.height)
+        cellW = ceil(f.maximumAdvancement.width)
+        cellH = ceil(f.ascender - f.descender + f.leading)
     }
 
     override func layout() {
@@ -258,7 +258,7 @@ final class TerminalView: NSView {
 
     private func ansi(_ i: Int, bright: Bool) -> NSColor {
         // Tinted by theme: keep it readable but still "terminal green" flavored.
-        let base = Settings.shared.terminalColor
+        let base = Settings.shared.terminalTextColor
         let hues: [NSColor] = [.gray, .systemRed, base, .systemYellow, .systemBlue, .systemPurple, .systemTeal, .white]
         let c = hues[i % 8]
         return bright ? (c.blended(withFraction: 0.35, of: .white) ?? c) : c
@@ -277,14 +277,15 @@ final class TerminalView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let s = Settings.shared
-        let color = s.terminalColor
+        let color = s.terminalTextColor
 
-        NSColor.black.withAlphaComponent(Settings.shared.terminalBackgroundOpacity).setFill()
+        let tint = s.terminalTintColor
+        tint.withAlphaComponent(s.terminalBackgroundOpacity).setFill()
         bounds.fill()
 
         // 1. Filter effect: wallpaper ASCII in green, aligned with the real wallpaper
         if let (wall, wallRect) = wallpaperProvider?() {
-            wall.drawFiltered(into: bounds, from: wallRect, color: color)
+            wall.drawFiltered(into: bounds, from: wallRect, color: s.filterColor)
         }
 
         // 2. Terminal text

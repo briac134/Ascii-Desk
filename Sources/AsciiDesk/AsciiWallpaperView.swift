@@ -63,22 +63,20 @@ final class AsciiWallpaperView: NSView {
     private func rebuild() {
         let s = Settings.shared
         let f = font()
-        let sample = NSAttributedString(string: "M", attributes: [.font: f])
-        let size = sample.size()
-        cellSize = NSSize(width: max(2, size.width), height: max(3, size.height))
+        let advance = f.maximumAdvancement.width
+        let lineHeight = f.ascender - f.descender + f.leading
+        cellSize = NSSize(width: max(2, advance), height: max(3, lineHeight))
 
         let cols = max(1, Int(bounds.width / cellSize.width))
-        // Typical monospaced glyphs are about twice as tall as they are wide.
-        // Size the sampling grid using the actual glyph aspect ratio to avoid stretching.
-        let cellAspect = max(1, cellSize.height / max(1, cellSize.width))
-        let rows = max(1, Int(bounds.height / (cellSize.width * cellAspect)))
+        let rows = max(1, Int(bounds.height / cellSize.height))
+        let cellAspect = cellSize.height / max(1, cellSize.width)
 
         let image = sourceImage()
         guard s.convertToASCII else { grid = nil; needsDisplay = true; return }
         grid = AsciiGenerator.generate(image: image, cols: cols, rows: rows,
                                        style: s.style, contrast: s.contrast,
-                                       invert: s.invert, edgeOnly: s.edgeOnly,
-                                       outlineThreshold: s.outlineThreshold)
+                                       invert: s.invert, silhouetteOnly: s.silhouetteOnly,
+                                       silhouetteThreshold: s.silhouetteThreshold, cropRect: s.cropRect, cellAspect: cellAspect)
         needsDisplay = true
     }
 
@@ -87,18 +85,30 @@ final class AsciiWallpaperView: NSView {
         return AsciiGenerator.placeholderImage(size: NSSize(width: 1600, height: 900))
     }
 
+    private func croppedImage(_ cg: CGImage, normalizedRect: CGRect?) -> CGImage {
+        guard let r = normalizedRect else { return cg }
+        let x = min(1, max(0, r.minX)), y = min(1, max(0, r.minY))
+        let w = min(1 - x, max(0.01, r.width)), h = min(1 - y, max(0.01, r.height))
+        let pixelRect = CGRect(x: x * CGFloat(cg.width), y: (1 - y - h) * CGFloat(cg.height),
+                               width: w * CGFloat(cg.width), height: h * CGFloat(cg.height)).integral
+            .intersection(CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        guard !pixelRect.isEmpty else { return cg }
+        return cg.cropping(to: pixelRect) ?? cg
+    }
+
     /// Draw the source image aspect-fill aligned to the full wallpaper view.
     private func drawSourceImage(in dirty: NSRect) {
         guard let cg = sourceImage().cgImage(forProposedRect: nil, context: nil, hints: nil),
               bounds.width > 0, bounds.height > 0 else { return }
-        let iw = CGFloat(cg.width), ih = CGFloat(cg.height)
+        let cropped = croppedImage(cg, normalizedRect: Settings.shared.cropRect)
+        let iw = CGFloat(cropped.width), ih = CGFloat(cropped.height)
         let scale = max(bounds.width / iw, bounds.height / ih)
         let size = NSSize(width: iw * scale, height: ih * scale)
         let rect = NSRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
                           width: size.width, height: size.height)
         NSGraphicsContext.current?.saveGraphicsState()
         NSBezierPath(rect: dirty).addClip()
-        NSImage(cgImage: cg, size: NSSize(width: iw, height: ih)).draw(in: rect)
+        NSImage(cgImage: cropped, size: NSSize(width: iw, height: ih)).draw(in: rect)
         NSGraphicsContext.current?.restoreGraphicsState()
     }
 
@@ -163,7 +173,7 @@ final class AsciiWallpaperView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let s = Settings.shared
         if s.convertToASCII {
-            NSColor(white: s.backgroundWhite, alpha: 1).setFill()
+            (s.wallpaperColor.blended(withFraction: CGFloat(s.backgroundWhite), of: .white) ?? s.wallpaperColor).setFill()
             dirtyRect.fill()
             drawGrid(in: dirtyRect, color: s.asciiColor)
         } else {
@@ -181,7 +191,11 @@ final class AsciiWallpaperView: NSView {
         ctx.clip(to: rect)
         ctx.translateBy(x: rect.minX - wallpaperRect.minX, y: rect.minY - wallpaperRect.minY)
         if Settings.shared.convertToASCII {
-            drawGrid(in: wallpaperRect, color: color, clip: wallpaperRect)
+            drawGrid(in: wallpaperRect, color: Settings.shared.filterColor, clip: wallpaperRect)
+        } else {
+            drawSourceImage(in: wallpaperRect)
+            color.withAlphaComponent(Settings.shared.terminalBackgroundOpacity).setFill()
+            wallpaperRect.fill()
         }
         ctx.restoreGState()
     }

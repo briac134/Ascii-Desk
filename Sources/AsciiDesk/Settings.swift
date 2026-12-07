@@ -2,14 +2,14 @@ import AppKit
 
 enum AsciiStyle: String, CaseIterable {
     case classic = "Classic"
-    case outline = "Outline"
+    case silhouette = "Silhouette"
     case dense = "Dense"
     case blocks = "Blocks"
 
     var ramp: [Character] {
         switch self {
         case .classic: return Array(" .:-=+*#%@$X")
-        case .outline: return Array(" .:;+xX$")
+        case .silhouette: return Array(" .:;+xX$")
         case .dense:   return Array(" .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$")
         case .blocks:  return Array(" ░▒▓█")
         }
@@ -34,6 +34,24 @@ final class Settings {
     }
 
     init() {
+        // Migrate persisted settings before registering defaults (registered values mask absent keys).
+        let stored = d.dictionaryRepresentation()
+        if stored["silhouetteOnly"] == nil, let legacy = stored["edgeOnly"] as? Bool {
+            d.set(legacy, forKey: "silhouetteOnly")
+        }
+        if stored["silhouetteThreshold"] == nil, let legacy = stored["outlineThreshold"] as? Double {
+            d.set(legacy, forKey: "silhouetteThreshold")
+        }
+        if stored["asciiRed"] == nil, stored["terminalRed"] != nil {
+            d.set(d.double(forKey: "terminalRed"), forKey: "asciiRed")
+            d.set(d.double(forKey: "terminalGreen"), forKey: "asciiGreen")
+            d.set(d.double(forKey: "terminalBlue"), forKey: "asciiBlue")
+        }
+        if stored["filterRed"] == nil, stored["terminalRed"] != nil {
+            d.set(d.double(forKey: "terminalRed"), forKey: "filterRed")
+            d.set(d.double(forKey: "terminalGreen"), forKey: "filterGreen")
+            d.set(d.double(forKey: "terminalBlue"), forKey: "filterBlue")
+        }
         d.register(defaults: [
             "showTerminal": true,
             "rememberPosition": true,
@@ -43,17 +61,19 @@ final class Settings {
             "style": AsciiStyle.classic.rawValue,
             "animation": AnimationMode.none.rawValue,
             "invert": false,
-            "edgeOnly": false,
-            "outlineThreshold": 0.12,
+            "silhouetteOnly": false,
+            "silhouetteThreshold": 0.12,
+            "terminalTextRed": 0.0, "terminalTextGreen": 1.0, "terminalTextBlue": 0.2,
+            "terminalTintRed": 0.0, "terminalTintGreen": 1.0, "terminalTintBlue": 0.2,
+            "filterRed": 0.0, "filterGreen": 1.0, "filterBlue": 0.2,
+            "wallpaperRed": 0.0, "wallpaperGreen": 1.0, "wallpaperBlue": 0.2,
+            "cropRect": "", "blurIntensity": 0.55,
             "convertToASCII": true,
             "terminalBackgroundOpacity": 0.78,
             "contrast": 1.2,
-            "terminalRed": 0.0,
-            "terminalGreen": 1.0,
-            "terminalBlue": 0.2,
-            "asciiRed": 0.85,
-            "asciiGreen": 0.9,
-            "asciiBlue": 0.85,
+            "asciiRed": 0.0,
+            "asciiGreen": 1.0,
+            "asciiBlue": 0.2,
             "backgroundWhite": 0.0,
             "scanlines": true,
             "launchAtLogin": false,
@@ -81,7 +101,7 @@ final class Settings {
         set { d.set(newValue, forKey: "fontSize"); notify() }
     }
     var style: AsciiStyle {
-        get { AsciiStyle(rawValue: d.string(forKey: "style") ?? "") ?? .classic }
+        get { let raw = d.string(forKey: "style") ?? ""; return AsciiStyle(rawValue: raw) ?? (raw == "Outline" ? .silhouette : .classic) }
         set { d.set(newValue.rawValue, forKey: "style"); notify() }
     }
     var animation: AnimationMode {
@@ -92,13 +112,13 @@ final class Settings {
         get { d.bool(forKey: "invert") }
         set { d.set(newValue, forKey: "invert"); notify() }
     }
-    var edgeOnly: Bool {
-        get { d.bool(forKey: "edgeOnly") }
-        set { d.set(newValue, forKey: "edgeOnly"); notify() }
+    var silhouetteOnly: Bool {
+        get { d.bool(forKey: "silhouetteOnly") }
+        set { d.set(newValue, forKey: "silhouetteOnly"); notify() }
     }
-    var outlineThreshold: Double {
-        get { d.double(forKey: "outlineThreshold") }
-        set { d.set(min(0.5, max(0.02, newValue)), forKey: "outlineThreshold"); notify() }
+    var silhouetteThreshold: Double {
+        get { d.double(forKey: "silhouetteThreshold") }
+        set { d.set(min(0.5, max(0.02, newValue)), forKey: "silhouetteThreshold"); notify() }
     }
     var convertToASCII: Bool {
         get { d.bool(forKey: "convertToASCII") }
@@ -116,20 +136,8 @@ final class Settings {
         get { d.bool(forKey: "scanlines") }
         set { d.set(newValue, forKey: "scanlines"); notify() }
     }
-    var terminalColor: NSColor {
-        get {
-            NSColor(calibratedRed: d.double(forKey: "terminalRed"),
-                    green: d.double(forKey: "terminalGreen"),
-                    blue: d.double(forKey: "terminalBlue"), alpha: 1)
-        }
-        set {
-            let c = newValue.usingColorSpace(.deviceRGB) ?? newValue
-            d.set(Double(c.redComponent), forKey: "terminalRed")
-            d.set(Double(c.greenComponent), forKey: "terminalGreen")
-            d.set(Double(c.blueComponent), forKey: "terminalBlue")
-            notify()
-        }
-    }
+    /// Backward-compatible alias for the terminal filter tint.
+    var terminalColor: NSColor { get { filterColor } set { filterColor = newValue } }
     var asciiColor: NSColor {
         get { NSColor(calibratedRed: d.double(forKey: "asciiRed"), green: d.double(forKey: "asciiGreen"), blue: d.double(forKey: "asciiBlue"), alpha: 1) }
         set {
@@ -144,6 +152,24 @@ final class Settings {
         get { d.double(forKey: "backgroundWhite") }
         set { d.set(min(1, max(0, newValue)), forKey: "backgroundWhite"); notify() }
     }
+    private func color(_ prefix: String, fallback: NSColor) -> NSColor {
+        NSColor(calibratedRed: d.double(forKey: "\(prefix)Red"), green: d.double(forKey: "\(prefix)Green"), blue: d.double(forKey: "\(prefix)Blue"), alpha: 1)
+    }
+    private func setColor(_ color: NSColor, prefix: String) {
+        let c = color.usingColorSpace(.deviceRGB) ?? color
+        d.set(Double(c.redComponent), forKey: "\(prefix)Red"); d.set(Double(c.greenComponent), forKey: "\(prefix)Green"); d.set(Double(c.blueComponent), forKey: "\(prefix)Blue"); notify()
+    }
+    var terminalTextColor: NSColor { get { color("terminalText", fallback: .green) } set { setColor(newValue, prefix: "terminalText") } }
+    var terminalTintColor: NSColor { get { color("terminalTint", fallback: .green) } set { setColor(newValue, prefix: "terminalTint") } }
+    var filterColor: NSColor { get { color("filter", fallback: .green) } set { setColor(newValue, prefix: "filter") } }
+    var wallpaperColor: NSColor { get { color("wallpaper", fallback: .green) } set { setColor(newValue, prefix: "wallpaper") } }
+    var blurIntensity: Double { get { d.double(forKey: "blurIntensity") } set { d.set(min(1, max(0, newValue)), forKey: "blurIntensity"); notify() } }
+    /// Normalized crop (origin at top-left); nil means full image.
+    var cropRect: CGRect? {
+        get { guard let raw = d.string(forKey: "cropRect"), !raw.isEmpty else { return nil }; let r = NSRectFromString(raw); return r.isEmpty ? nil : r }
+        set { d.set(newValue.map { NSStringFromRect($0) } ?? "", forKey: "cropRect"); notify() }
+    }
+
     var sourceImagePath: String? {
         get { d.string(forKey: "sourceImagePath") }
         set { d.set(newValue, forKey: "sourceImagePath"); notify() }
