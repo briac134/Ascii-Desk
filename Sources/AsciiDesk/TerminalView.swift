@@ -28,6 +28,7 @@ final class TerminalView: NSView {
     private var cellH: CGFloat = 14
     private var blink = true
     private var blinkTimer: Timer?
+    private var focusBlurIntensity: CGFloat = 0
 
     var wallpaperProvider: (() -> (AsciiWallpaperView, NSRect)?)?
 
@@ -275,46 +276,70 @@ final class TerminalView: NSView {
 
     // MARK: Drawing
 
+    /// Focus effect intentionally lives in this view instead of relying on
+    /// NSVisualEffectView behindWindow, which is not composited reliably at desktop level.
+    func setFocusBlurIntensity(_ intensity: Double) {
+        focusBlurIntensity = CGFloat(min(1, max(0, intensity)))
+        needsDisplay = true
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         let s = Settings.shared
         let color = s.terminalTextColor
 
         let tint = s.terminalTintColor
         tint.withAlphaComponent(s.terminalBackgroundOpacity).setFill()
-        bounds.fill()
+        dirtyRect.fill()
 
         // 1. Filter effect: wallpaper ASCII in green, aligned with the real wallpaper
         if let (wall, wallRect) = wallpaperProvider?() {
-            wall.drawFiltered(into: bounds, from: wallRect, color: s.filterColor)
+            wall.drawFiltered(into: dirtyRect, from: wallRect, color: s.filterColor)
         }
 
-        // 2. Terminal text
+        // A guaranteed, intensity-scaled veil makes the focused state legible even
+        // when macOS does not blur behind desktop-level windows.
+        if focusBlurIntensity > 0 {
+            NSColor(calibratedWhite: 0.08, alpha: focusBlurIntensity * 0.88).setFill()
+            dirtyRect.fill()
+        }
+
+        // 2. Terminal text; visit only cells intersecting this invalidated area.
         let inset: CGFloat = 4
-        for y in 0..<rows {
-            for x in 0..<cols {
-                let c = buffer[y][x]
-                if c.ch == " " { continue }
-                let attrs: [NSAttributedString.Key: Any] = [
-                    .font: termFont(bold: c.bold),
-                    .foregroundColor: (c.fg ?? color)
-                ]
-                String(c.ch).draw(at: NSPoint(x: inset + CGFloat(x) * cellW,
-                                              y: inset + CGFloat(y) * cellH), withAttributes: attrs)
+        let firstCol = max(0, Int((dirtyRect.minX - inset) / max(1, cellW)))
+        let lastCol = min(cols - 1, Int((dirtyRect.maxX - inset) / max(1, cellW)))
+        let firstRow = max(0, Int((dirtyRect.minY - inset) / max(1, cellH)))
+        let lastRow = min(rows - 1, Int((dirtyRect.maxY - inset) / max(1, cellH)))
+        if firstCol <= lastCol && firstRow <= lastRow {
+            for y in firstRow...lastRow {
+                for x in firstCol...lastCol {
+                    let c = buffer[y][x]
+                    if c.ch == " " { continue }
+                    let attrs: [NSAttributedString.Key: Any] = [
+                        .font: termFont(bold: c.bold),
+                        .foregroundColor: (c.fg ?? color)
+                    ]
+                    String(c.ch).draw(at: NSPoint(x: inset + CGFloat(x) * cellW,
+                                                  y: inset + CGFloat(y) * cellH), withAttributes: attrs)
+                }
             }
         }
 
         // 3. Cursor
-        if blink {
+        let cursorRect = NSRect(x: inset + CGFloat(cursorX) * cellW, y: inset + CGFloat(cursorY) * cellH,
+                                width: cellW, height: cellH)
+        if blink && dirtyRect.intersects(cursorRect) {
             color.setFill()
-            NSRect(x: inset + CGFloat(cursorX) * cellW, y: inset + CGFloat(cursorY) * cellH,
-                   width: cellW, height: cellH).fill()
+            cursorRect.fill()
         }
 
         // 4. Scanlines
         if s.scanlines {
             NSColor.black.withAlphaComponent(0.18).setFill()
-            var y: CGFloat = 0
-            while y < bounds.height { NSRect(x: 0, y: y, width: bounds.width, height: 1).fill(); y += 3 }
+            var y = max(0, floor(dirtyRect.minY / 3) * 3)
+            while y < min(bounds.height, dirtyRect.maxY) {
+                NSRect(x: dirtyRect.minX, y: y, width: dirtyRect.width, height: 1).fill()
+                y += 3
+            }
         }
     }
 

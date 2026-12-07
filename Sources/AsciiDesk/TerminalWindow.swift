@@ -16,7 +16,10 @@ final class TitleBarView: NSView {
         c.withAlphaComponent(0.12).setFill()
         bounds.fill()
 
-        let f = NSFont(name: "Menlo-Bold", size: 15) ?? .monospacedSystemFont(ofSize: 15, weight: .bold)
+        let settings = Settings.shared
+        let base = NSFont(name: settings.fontName, size: CGFloat(settings.fontSize))
+            ?? NSFont.monospacedSystemFont(ofSize: CGFloat(settings.fontSize), weight: .regular)
+        let f = NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
         let str = NSAttributedString(string: title, attributes: [.font: f, .foregroundColor: c])
         let h = str.size().height
         str.draw(at: NSPoint(x: 10, y: (bounds.height - h) / 2))
@@ -82,6 +85,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         window.contentView = container
 
         titleBar.title = s.terminalTitle
+        // Kept behind the terminal for systems where the compositor supports it;
+        // TerminalView also applies a visible, deterministic focus veil.
         blurView.blendingMode = .behindWindow
         blurView.material = .hudWindow
         blurView.state = .inactive
@@ -146,7 +151,12 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     func clear() { terminal.clearTerminal() }
 
     // MARK: NSWindowDelegate
-    func windowDidMove(_ notification: Notification) { persist(); terminal.needsDisplay = true }
+    func windowDidMove(_ notification: Notification) {
+        persist()
+        // The ASCII grid is already cached by AsciiWallpaperView. Only invalidate
+        // this window's composited filter/text region; never regenerate the grid here.
+        terminal.setNeedsDisplay(terminal.bounds)
+    }
     func windowDidResize(_ notification: Notification) { persist(); layoutSubviews(); terminal.needsDisplay = true }
     func windowDidBecomeKey(_ notification: Notification) { updateFocus(true) }
     func windowDidResignKey(_ notification: Notification) { updateFocus(false) }
@@ -154,7 +164,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     private func updateFocus(_ focused: Bool) {
         blurView.state = focused ? .active : .inactive
         blurView.alphaValue = focused ? CGFloat(Settings.shared.blurIntensity) : 0
-        terminal.needsDisplay = true
+        terminal.setFocusBlurIntensity(focused ? Settings.shared.blurIntensity : 0)
     }
 
     private func persist() {

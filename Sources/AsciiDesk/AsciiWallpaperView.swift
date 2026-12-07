@@ -201,13 +201,16 @@ final class AsciiWallpaperView: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState()
         ctx.clip(to: rect)
-        ctx.translateBy(x: rect.minX - wallpaperRect.minX, y: rect.minY - wallpaperRect.minY)
+        // Keep the screen-to-terminal transform fixed while drawing a dirty subregion.
+        // Shifting by rect.minX/minY would make the wallpaper jump during partial redraws.
+        ctx.translateBy(x: -wallpaperRect.minX, y: -wallpaperRect.minY)
+        let sourceDirty = rect.offsetBy(dx: wallpaperRect.minX, dy: wallpaperRect.minY)
         if Settings.shared.convertToASCII {
-            drawGrid(in: wallpaperRect, color: Settings.shared.filterColor, clip: wallpaperRect)
+            drawGrid(in: sourceDirty, color: Settings.shared.filterColor, clip: sourceDirty)
         } else {
-            drawSourceImage(in: wallpaperRect)
+            drawSourceImage(in: sourceDirty)
             color.withAlphaComponent(Settings.shared.terminalBackgroundOpacity).setFill()
-            wallpaperRect.fill()
+            sourceDirty.fill()
         }
         ctx.restoreGState()
     }

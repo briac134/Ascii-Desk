@@ -74,14 +74,16 @@ enum AsciiGenerator {
                 else { croppedMask = maskImage }
                 if let croppedMask,
                    let values = render(croppedMask, cols: cols, rows: rows, cellAspect: cellAspect, gray: true) {
+                    // Vision masks are sampled to the ASCII grid, then hard-thresholded.
+                    // No dilation or feathering: either can expand uncertain edges into a visible halo.
                     let weights = processMask(values, threshold: subjectMaskThreshold, cols: cols, rows: rows)
                     if (weights.max() ?? 0) > 0.2 { subjectWeights = weights }
                 }
             }
             if subjectWeights == nil {
-                let fallback = floodFillSubjectMask(rgb, cols: cols, rows: rows, threshold: subjectMaskThreshold)
-                let bytes = fallback.map { UInt8(min(255, max(0, Int($0 * 255)))) }
-                subjectWeights = processMask(bytes, threshold: subjectMaskThreshold, cols: cols, rows: rows)
+                // Flood fill already returns a binary mask; do not run it through the
+                // Vision confidence threshold (which would otherwise discard every 1.0/0.0 edge).
+                subjectWeights = floodFillSubjectMask(rgb, cols: cols, rows: rows, threshold: subjectMaskThreshold)
             }
         }
 
@@ -175,25 +177,12 @@ enum AsciiGenerator {
         return imageContext.createCGImage(scaled, from: CGRect(x: 0, y: 0, width: width, height: height))
     }
 
+    /// Convert the downsampled Vision confidence at each ASCII cell center into a
+    /// strict inside/outside mask. The raw Vision mask is cached, not this processed
+    /// result, so every threshold change is applied immediately without stale settings.
     private static func processMask(_ bytes: [UInt8], threshold: Double, cols: Int, rows: Int) -> [Float] {
-        var values = bytes.map { Float($0) / 255 }
-        let source = values
-        for y in 0..<rows { for x in 0..<cols {
-            var maximum: Float = 0
-            for dy in -1...1 { for dx in -1...1 {
-                let nx = x + dx, ny = y + dy
-                if nx >= 0 && nx < cols && ny >= 0 && ny < rows {
-                    maximum = max(maximum, source[ny * cols + nx])
-                }
-            } }
-            values[y * cols + x] = maximum
-        } }
-        let cutoff = Float(min(0.9, max(0.08, threshold)))
-        let softness = min(cutoff * 0.65, Float(min(0.22, max(0.025, threshold * 0.75))))
-        return values.map { value in
-            let t = min(1, max(0, (value - (cutoff - softness)) / (2 * softness)))
-            return t * t * (3 - 2 * t)
-        }
+        let cutoff = Float(min(0.85, max(0.52, 0.52 + threshold * 0.5)))
+        return bytes.map { Float($0) / 255 >= cutoff ? 1 : 0 }
     }
 
     private static func floodFillSubjectMask(_ rgb: [UInt8], cols: Int, rows: Int, threshold: Double) -> [Float] {
