@@ -132,10 +132,6 @@ final class SettingsWindowController: NSObject {
         background.target = self; background.action = #selector(changed)
 
         let categories: [(String, [NSView])] = [
-            ("General", [
-                row("Terminal title", titleField),
-                row("", clearBtn),
-            ]),
             ("Wallpaper", [
                 row("Source image", imageRow),
                 row("", imageLabel),
@@ -156,6 +152,8 @@ final class SettingsWindowController: NSObject {
                 row("", subjectDetectionCheck),
             ]),
             ("Terminal", [
+                row("Terminal title", titleField),
+                row("", clearBtn),
                 row("", showCheck),
                 row("", rememberCheck),
                 row("Terminal backdrop opacity", terminalOpacity),
@@ -185,7 +183,7 @@ final class SettingsWindowController: NSObject {
         tabs.tabViewType = .topTabsBezelBorder
         tabs.autoresizingMask = [.width, .height]
         for (title, controls) in categories {
-            let stack = NSStackView(views: controls)
+            let stack = FlippedSettingsStackView(views: controls)
             stack.orientation = .vertical
             stack.alignment = .leading
             stack.distribution = .fill
@@ -196,8 +194,13 @@ final class SettingsWindowController: NSObject {
             scroll.hasVerticalScroller = true
             scroll.autohidesScrollers = true
             let contentWidth: CGFloat = 680
+            let contentHeight = max(stack.fittingSize.height, scroll.bounds.height)
+            let documentView = FlippedSettingsDocumentView(
+                frame: NSRect(x: 0, y: 0, width: contentWidth, height: contentHeight)
+            )
             stack.frame = NSRect(x: 0, y: 0, width: contentWidth, height: stack.fittingSize.height)
-            scroll.documentView = stack
+            documentView.addSubview(stack)
+            scroll.documentView = documentView
             let item = NSTabViewItem(identifier: title)
             item.label = title
             item.view = scroll
@@ -480,4 +483,14 @@ private final class CropPreviewView: NSView {
         let shade = NSBezierPath(rect: bounds); shade.appendRect(r); shade.windingRule = .evenOdd; shade.fill()
         NSColor.systemGreen.setStroke(); NSBezierPath(rect: r).stroke()
     }
+}
+
+/// Gives scrollable settings content a top-origin coordinate system.
+private final class FlippedSettingsDocumentView: NSView {
+    override var isFlipped: Bool { true }
+}
+
+/// Keeps the vertical stack's first arranged control at the top edge.
+private final class FlippedSettingsStackView: NSStackView {
+    override var isFlipped: Bool { true }
 }
