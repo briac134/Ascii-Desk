@@ -32,6 +32,24 @@ make install   # copy AsciiDesk.app to /Applications
 make clean
 ```
 
+## Releases / Building a DMG
+
+Create a drag-and-drop disk image with:
+
+```sh
+make dmg
+# or set a release version
+make dmg VERSION=1.2.0
+```
+
+The image is written to `dist/AsciiDesk-<version>.dmg`. The app is ad-hoc signed and is not notarized. On first launch, macOS may block it; Control-click (right-click) the app and choose **Open**, or use **System Settings > Privacy & Security > Open Anyway**.
+
+To publish a versioned image with GitHub CLI, for example:
+
+```sh
+gh release create v1.2.0 dist/AsciiDesk-1.2.0.dmg
+```
+
 ## Usage
 
 Launch the app; a `>_` icon appears in the menu bar.
