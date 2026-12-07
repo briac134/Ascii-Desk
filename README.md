@@ -10,7 +10,7 @@ background level are adjustable independently in Settings.
 - Wallpaper can show imported images as-is or convert them to ASCII (conversion is enabled by default); image upload offers a screen-ratio crop picker with a live, draggable crop preview and zoom/position controls
 - ASCII wallpaper generated from any source image, with aspect-correct rendering, contrast and invert; optional subject detection isolates the main subject while retaining its internal luminance detail in ASCII and leaving the background empty. It tries Apple's Vision foreground-instance mask on macOS 14+, person segmentation on macOS 12+, then attention saliency, with a border-color flood-fill fallback. Vision confidence is hard-thresholded at the sampled ASCII-cell centers without dilation or feathering to avoid edge halos; the raw mask is cached by source-image path.
 - Sits behind desktop icons, on every screen and every Space
-- Real shell (`$SHELL`, login mode) through a pseudo-terminal
+- Real shell (`$SHELL`, login mode) through a pseudo-terminal; primary-screen scrollback retains up to 5,000 rows, navigable with the mouse wheel or Shift+PageUp/PageDown
 - Draggable, resizable terminal with a crisp retro outline, title-bar divider and rounded corners; border color and corner radius (0–40 pt) are customizable in Settings. Header buttons are decorative (non-functional) and can use Classic ASCII, Mac traffic lights, Minimal, Square or Round Windows-like styling, or be hidden; their size is adjustable. Terminal font weight and line/character spacing are also adjustable live without changing the terminal grid alignment. Focus activates an adjustable compositor blur where available and a deterministic intensity-scaled dark veil for readability; the ASCII grid is cached and reused while moving the terminal.
 - Several styles and animations: static, flicker, glitch, mouse ripple
 - Menu bar app, hidden from the Dock
@@ -65,12 +65,12 @@ Launch the app; a `>_` icon appears in the menu bar.
 
 - The built-in terminal emulator covers common VT100/ANSI sequences (cursor movement, colors,
   erase). Full-screen apps such as `vim` or `htop` may render imperfectly.
-- No scrollback buffer yet.
+- The built-in emulator is not a full terminal implementation; scrollback is limited to the primary screen.
 - ANSI colors are shown while the terminal is focused; while unfocused, text is shown in the configured terminal text color. The optional prompt highlight targets the current `user@short-host` prefix when it begins a terminal row.
 
 ## Roadmap
 
-- Scrollback
+- Broader terminal-emulation compatibility
 - More ASCII styles and animations
 
 ## License

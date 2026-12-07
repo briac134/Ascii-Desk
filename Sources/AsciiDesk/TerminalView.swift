@@ -13,6 +13,10 @@ final class TerminalView: NSView {
     private(set) var cols = 80
     private(set) var rows = 24
     private var buffer: [[Cell]] = []
+    private let scrollbackLimit = 5000
+    private var scrollback: [[Cell]] = []
+    /// Number of rows above the live bottom currently being viewed.
+    private var scrollbackOffset = 0
     private var cursorX = 0
     private var cursorY = 0
     private var currentFG: NSColor? = nil
@@ -127,12 +131,19 @@ final class TerminalView: NSView {
             } else { nb.append(blankRow()) }
         }
         buffer = nb
+        scrollback = scrollback.map { oldRow in
+            if oldRow.count < cols { return oldRow + [Cell](repeating: Cell(), count: cols - oldRow.count) }
+            return Array(oldRow.prefix(cols))
+        }
+        scrollbackOffset = min(scrollbackOffset, scrollback.count)
         cursorX = min(cursorX, cols - 1); cursorY = min(cursorY, rows - 1)
         scrollTop = 0; scrollBottom = rows - 1
     }
 
     /// Public: clear terminal content (menu + settings use this).
     func clearTerminal() {
+        scrollback.removeAll()
+        scrollbackOffset = 0
         resetBuffer()
         session.write(Data([0x0c])) // Ctrl-L: ask shell to redraw prompt
         needsDisplay = true
@@ -140,8 +151,46 @@ final class TerminalView: NSView {
 
     private func scrollUp() {
         guard scrollTop >= 0, scrollBottom < rows, scrollTop <= scrollBottom else { return }
+        // Only a primary-screen full-screen scroll pushes a row into history. Partial
+        // regions and alternate-screen applications (vim, cmatrix, etc.) stay local.
+        if primaryBuffer == nil && scrollTop == 0 && scrollBottom == rows - 1 {
+            scrollback.append(buffer[scrollTop])
+            if scrollback.count > scrollbackLimit {
+                scrollback.removeFirst(scrollback.count - scrollbackLimit)
+            }
+            // Keep the same historical content in view as new rows are added below it.
+            if scrollbackOffset > 0 { scrollbackOffset = min(scrollback.count, scrollbackOffset + 1) }
+        }
         buffer.remove(at: scrollTop)
         buffer.insert(blankRow(), at: scrollBottom)
+    }
+
+    /// Rows currently presented in the viewport, oldest to newest.
+    private func visibleRows() -> [[Cell]] {
+        let historyCount = scrollback.count
+        let totalCount = historyCount + buffer.count
+        let end = max(rows, totalCount - scrollbackOffset)
+        let start = max(0, end - rows)
+        return (start..<min(end, totalCount)).map { index in
+            index < historyCount ? scrollback[index] : buffer[index - historyCount]
+        }
+    }
+
+    private func scrollHistory(by amount: Int) {
+        guard primaryBuffer == nil, !scrollback.isEmpty else { return }
+        scrollbackOffset = min(scrollback.count, max(0, scrollbackOffset + amount))
+        selectionAnchor = nil
+        selectionExtent = nil
+        needsDisplay = true
+    }
+
+    private func snapToBottom() {
+        if scrollbackOffset != 0 {
+            scrollbackOffset = 0
+            selectionAnchor = nil
+            selectionExtent = nil
+            needsDisplay = true
+        }
     }
 
     private func scrollDown() {
@@ -307,12 +356,14 @@ final class TerminalView: NSView {
                 primaryBuffer = buffer
                 primaryCursor = (cursorX, cursorY)
             }
+            scrollbackOffset = 0
             if clear { resetBuffer() }
         } else if let saved = primaryBuffer {
             buffer = saved
             if let position = primaryCursor { cursorX = position.x; cursorY = position.y }
             primaryBuffer = nil
             primaryCursor = nil
+            scrollbackOffset = 0
         }
     }
 
@@ -409,6 +460,7 @@ final class TerminalView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let s = Settings.shared
         let color = s.terminalTextColor
+        let rowsToDraw = visibleRows()
 
         let tint = s.terminalTintColor
         tint.withAlphaComponent(s.terminalBackgroundOpacity).setFill()
@@ -434,9 +486,9 @@ final class TerminalView: NSView {
         let lastRow = min(rows - 1, Int((dirtyRect.maxY - inset) / max(1, cellH)))
         if firstCol <= lastCol && firstRow <= lastRow {
             for y in firstRow...lastRow {
-                let promptLength = s.promptUserHostHighlight ? promptUserHostLength(in: buffer[y]) : 0
+                let promptLength = s.promptUserHostHighlight ? promptUserHostLength(in: rowsToDraw[y]) : 0
                 for x in firstCol...lastCol {
-                    let c = buffer[y][x]
+                    let c = rowsToDraw[y][x]
                     let selected = isSelected(row: y, col: x)
                     let isPromptUserHost = x < promptLength
                     let cellRect = NSRect(x: inset + CGFloat(x) * cellW, y: inset + CGFloat(y) * cellH, width: cellW, height: cellH)
@@ -477,15 +529,26 @@ final class TerminalView: NSView {
             }
         }
 
-        // 3. Cursor
+        // 3. Scrollback status (drawn above terminal content, not into the buffer).
+        if scrollbackOffset > 0 {
+            let label = "[scrollback \(scrollbackOffset)]"
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
+                .foregroundColor: color.withAlphaComponent(0.8)
+            ]
+            let size = (label as NSString).size(withAttributes: attrs)
+            (label as NSString).draw(at: NSPoint(x: max(inset, bounds.width - size.width - 8), y: 2), withAttributes: attrs)
+        }
+
+        // 4. Cursor is visible only at the live bottom of the primary screen.
         let cursorRect = NSRect(x: inset + CGFloat(cursorX) * cellW, y: inset + CGFloat(cursorY) * cellH,
                                 width: cellW, height: cellH)
-        if cursorVisible && blink && dirtyRect.intersects(cursorRect) {
+        if scrollbackOffset == 0 && cursorVisible && blink && dirtyRect.intersects(cursorRect) {
             color.setFill()
             cursorRect.fill()
         }
 
-        // 4. Scanlines
+        // 5. Scanlines
         if s.scanlines {
             NSColor.black.withAlphaComponent(0.18).setFill()
             var y = max(0, floor(dirtyRect.minY / 3) * 3)
@@ -513,7 +576,7 @@ final class TerminalView: NSView {
     }
 
     private func selectWord(at point: (row: Int, col: Int)) {
-        let row = buffer[point.row]
+        let row = visibleRows()[point.row]
         func word(_ ch: Character) -> Bool { ch.isLetter || ch.isNumber || ch == "_" }
         guard word(row[point.col].ch) else { selectionAnchor = point; selectionExtent = point; return }
         var first = point.col, last = point.col
@@ -537,7 +600,19 @@ final class TerminalView: NSView {
         needsDisplay = true
     }
 
+    override func scrollWheel(with event: NSEvent) {
+        guard primaryBuffer == nil else { return }
+        let delta = event.scrollingDeltaY
+        if delta > 0 { scrollHistory(by: max(1, Int(ceil(delta / 3)))) }
+        else if delta < 0 { scrollHistory(by: -max(1, Int(ceil(-delta / 3)))) }
+    }
+
     override func keyDown(with event: NSEvent) {
+        // Shift+PageUp/PageDown browse history rather than sending page keys to the shell.
+        if event.modifierFlags.contains(.shift) && primaryBuffer == nil {
+            if event.keyCode == 116 { scrollHistory(by: max(1, rows - 1)); return } // Page Up
+            if event.keyCode == 121 { scrollHistory(by: -max(1, rows - 1)); return } // Page Down
+        }
         // Cmd shortcuts
         if event.modifierFlags.contains(.command) {
             if event.charactersIgnoringModifiers == "c", let text = selectedText() {
@@ -547,14 +622,20 @@ final class TerminalView: NSView {
             }
             if event.charactersIgnoringModifiers == "k" { clearTerminal(); return }
             if event.charactersIgnoringModifiers == "v",
-               let s = NSPasteboard.general.string(forType: .string) { session.write(Data(s.replacingOccurrences(of: "\n", with: "\r").utf8)); return }
+               let s = NSPasteboard.general.string(forType: .string) {
+                snapToBottom()
+                session.write(Data(s.replacingOccurrences(of: "\n", with: "\r").utf8))
+                return
+            }
         }
 
         if event.modifierFlags.contains(.control),
            let c = event.charactersIgnoringModifiers?.unicodeScalars.first?.value, c >= 97, c <= 122 {
+            snapToBottom()
             session.write(Data([UInt8(c - 96)])); return
         }
 
+        snapToBottom()
         switch event.keyCode {
         case 126: session.write(Data("\u{1B}[A".utf8))
         case 125: session.write(Data("\u{1B}[B".utf8))
@@ -578,12 +659,13 @@ final class TerminalView: NSView {
         let last = max(anchor.row * cols + anchor.col, extent.row * cols + extent.col)
         var lines: [String] = []
         var line = ""
+        let displayed = visibleRows()
         for index in first...last {
             if index > first && index % cols == 0 {
                 lines.append(line.trimmingCharacters(in: .whitespaces))
                 line = ""
             }
-            line.append(buffer[index / cols][index % cols].ch)
+            line.append(displayed[index / cols][index % cols].ch)
         }
         lines.append(line.trimmingCharacters(in: .whitespaces))
         return lines.joined(separator: "\n")
