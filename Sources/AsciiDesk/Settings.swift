@@ -16,6 +16,11 @@ enum AsciiStyle: String, CaseIterable {
     }
 }
 
+enum TerminalProfile: String, CaseIterable {
+    case modern = "Modern"
+    case vintage = "Vintage"
+}
+
 enum TerminalButtonStyle: String, CaseIterable {
     case classicASCII = "Classic ASCII"
     case trafficLights = "Mac traffic lights"
@@ -86,6 +91,13 @@ final class Settings {
         }
         d.register(defaults: [
             "showTerminal": true,
+            "terminalProfile": TerminalProfile.modern.rawValue,
+            "vintageFaceRed": 0.753, "vintageFaceGreen": 0.753, "vintageFaceBlue": 0.753,
+            "vintageTitleRed": 0.0, "vintageTitleGreen": 0.0, "vintageTitleBlue": 0.502,
+            "vintageTitleTextRed": 1.0, "vintageTitleTextGreen": 1.0, "vintageTitleTextBlue": 1.0,
+            "vintageTextRed": 0.0, "vintageTextGreen": 0.0, "vintageTextBlue": 0.0,
+            "vintageClientRed": 0.0, "vintageClientGreen": 0.0, "vintageClientBlue": 0.0,
+            "vintageClientOpacity": 0.42,
             "rememberPosition": true,
             "terminalTitle": "my_desktop.exe",
             "terminalTitleHighlightRed": 0.0, "terminalTitleHighlightGreen": 1.0, "terminalTitleHighlightBlue": 0.2,
@@ -120,6 +132,17 @@ final class Settings {
             "launchAtLogin": false,
         ])
     }
+
+    var profile: TerminalProfile {
+        get { TerminalProfile(rawValue: d.string(forKey: "terminalProfile") ?? "") ?? .modern }
+        set { d.set(newValue.rawValue, forKey: "terminalProfile"); notify() }
+    }
+    var vintageFaceColor: NSColor { get { color("vintageFace", fallback: NSColor(calibratedWhite: 0.753, alpha: 1)) } set { setColor(newValue, prefix: "vintageFace") } }
+    var vintageTitleColor: NSColor { get { color("vintageTitle", fallback: NSColor(calibratedRed: 0, green: 0, blue: 0.502, alpha: 1)) } set { setColor(newValue, prefix: "vintageTitle") } }
+    var vintageTitleTextColor: NSColor { get { color("vintageTitleText", fallback: .white) } set { setColor(newValue, prefix: "vintageTitleText") } }
+    var vintageTextColor: NSColor { get { color("vintageText", fallback: .black) } set { setColor(newValue, prefix: "vintageText") } }
+    var vintageClientColor: NSColor { get { color("vintageClient", fallback: .black) } set { setColor(newValue, prefix: "vintageClient") } }
+    var vintageClientOpacity: Double { get { d.double(forKey: "vintageClientOpacity") } set { d.set(min(1, max(0, newValue)), forKey: "vintageClientOpacity"); notify() } }
 
     var showTerminal: Bool {
         get { d.bool(forKey: "showTerminal") }

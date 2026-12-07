@@ -5,6 +5,32 @@ final class TerminalWindow: NSWindow {
     override var canBecomeMain: Bool { false }
 }
 
+final class TerminalChromeView: NSView {
+    var titleHeight: CGFloat = 32
+    override func draw(_ dirtyRect: NSRect) {
+        guard Settings.shared.profile == .vintage else { return }
+        let face = Settings.shared.vintageFaceColor
+        face.setFill(); bounds.fill()
+        drawBevel(bounds.insetBy(dx: 1, dy: 1), raised: true, thickness: 2)
+        let client = NSRect(x: 4, y: 4, width: max(0, bounds.width - 8), height: max(0, bounds.height - titleHeight - 12))
+        drawBevel(client, raised: false, thickness: 2)
+    }
+
+    private func drawBevel(_ rect: NSRect, raised: Bool, thickness: CGFloat) {
+        let light = NSColor(calibratedWhite: 1, alpha: 1)
+        let dark = NSColor(calibratedWhite: 0.25, alpha: 1)
+        let topLeft = raised ? light : dark
+        let bottomRight = raised ? dark : light
+        for i in 0..<Int(thickness) {
+            let r = rect.insetBy(dx: CGFloat(i), dy: CGFloat(i))
+            topLeft.setStroke()
+            let a = NSBezierPath(); a.move(to: NSPoint(x: r.minX, y: r.maxY)); a.line(to: NSPoint(x: r.minX, y: r.minY)); a.line(to: NSPoint(x: r.maxX, y: r.minY)); a.stroke()
+            bottomRight.setStroke()
+            let b = NSBezierPath(); b.move(to: NSPoint(x: r.maxX, y: r.minY)); b.line(to: NSPoint(x: r.maxX, y: r.maxY)); b.line(to: NSPoint(x: r.minX, y: r.maxY)); b.stroke()
+        }
+    }
+}
+
 final class TitleBarView: NSView {
     var title: String = "" { didSet { needsDisplay = true } }
     override var isFlipped: Bool { true }
@@ -15,12 +41,34 @@ final class TitleBarView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let c = Settings.shared.terminalTextColor
-        let border = Settings.shared.terminalBorderColor
+        let settings = Settings.shared
+        if settings.profile == .vintage {
+            let titleColor = settings.vintageTitleColor
+            titleColor.setFill(); bounds.fill()
+            let titleSize = CGFloat(settings.terminalTitleFontSize)
+            let base = NSFont(name: settings.fontName, size: titleSize) ?? NSFont.monospacedSystemFont(ofSize: titleSize, weight: .bold)
+            let font = NSFontManager.shared.convert(base, toHaveTrait: .boldFontMask)
+            let label = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: settings.vintageTitleTextColor])
+            let labelSize = label.size()
+            label.draw(at: NSPoint(x: 8, y: (bounds.height - labelSize.height) / 2))
+            let face = settings.vintageFaceColor
+            let size: CGFloat = 16, gap: CGFloat = 4
+            let symbols = ["_", "□", "×"]
+            for i in 0..<3 {
+                let r = NSRect(x: bounds.width - 7 - (size + gap) * CGFloat(3 - i), y: (bounds.height - size) / 2, width: size, height: size)
+                face.setFill(); NSBezierPath(rect: r).fill()
+                bevelButton(r, raised: true)
+                let buttonLabel = NSAttributedString(string: symbols[i], attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold), .foregroundColor: .black])
+                let bs = buttonLabel.size(); buttonLabel.draw(at: NSPoint(x: r.midX - bs.width / 2, y: r.midY - bs.height / 2))
+            }
+            return
+        }
+        let c = settings.terminalTextColor
+        let border = settings.terminalBorderColor
         c.withAlphaComponent(0.12).setFill()
         bounds.fill()
 
-        let settings = Settings.shared
+
         let titleSize = CGFloat(settings.terminalTitleFontSize)
         let base = NSFont(name: settings.fontName, size: titleSize)
             ?? NSFont.monospacedSystemFont(ofSize: titleSize, weight: .regular)
@@ -79,13 +127,20 @@ final class TitleBarView: NSView {
         p.line(to: NSPoint(x: bounds.width, y: bounds.height - 0.5))
         p.stroke()
     }
+
+    private func bevelButton(_ rect: NSRect, raised: Bool) {
+        let light = raised ? NSColor.white : NSColor.darkGray
+        let dark = raised ? NSColor.darkGray : NSColor.white
+        light.setStroke(); let a = NSBezierPath(); a.move(to: NSPoint(x: rect.minX, y: rect.maxY)); a.line(to: NSPoint(x: rect.minX, y: rect.minY)); a.line(to: NSPoint(x: rect.maxX, y: rect.minY)); a.stroke()
+        dark.setStroke(); let b = NSBezierPath(); b.move(to: NSPoint(x: rect.maxX, y: rect.minY)); b.line(to: NSPoint(x: rect.maxX, y: rect.maxY)); b.line(to: NSPoint(x: rect.minX, y: rect.maxY)); b.stroke()
+    }
 }
 
 final class TerminalWindowController: NSObject, NSWindowDelegate {
     let window: TerminalWindow
     let terminal: TerminalView
     private let titleBar = TitleBarView()
-    private let container = NSView()
+    private let container = TerminalChromeView()
     private let blurView = NSVisualEffectView()
     private weak var manager: WallpaperManager?
     private let titleHeight: CGFloat = 32
@@ -106,7 +161,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         window.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle, .fullScreenAuxiliary]
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.hasShadow = false
+        window.hasShadow = s.profile == .vintage
         window.isMovableByWindowBackground = false
         window.ignoresMouseEvents = false
         window.acceptsMouseMovedEvents = true
@@ -118,10 +173,11 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
 
         container.wantsLayer = true
-        container.layer?.borderWidth = 2
+        container.layer?.borderWidth = s.profile == .modern ? 2 : 0
         container.layer?.borderColor = s.terminalBorderColor.cgColor
-        container.layer?.cornerRadius = CGFloat(s.terminalCornerRadius)
+        container.layer?.cornerRadius = s.profile == .modern ? CGFloat(s.terminalCornerRadius) : 0
         container.layer?.masksToBounds = true
+        container.titleHeight = titleHeight
         window.contentView = container
 
         titleBar.title = s.terminalTitle
@@ -147,12 +203,16 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
 
     private func layoutSubviews() {
         let b = container.bounds
-        titleBar.frame = NSRect(x: 0, y: b.height - titleHeight, width: b.width, height: titleHeight)
+        let vintage = Settings.shared.profile == .vintage
+        let inset: CGFloat = vintage ? 6 : 0
+        titleBar.frame = NSRect(x: inset, y: b.height - titleHeight - inset, width: max(0, b.width - inset * 2), height: titleHeight)
         titleBar.autoresizingMask = [.width, .minYMargin]
-        blurView.frame = NSRect(x: 0, y: 0, width: b.width, height: b.height - titleHeight)
+        let content = NSRect(x: vintage ? 6 : 0, y: vintage ? 6 : 0, width: max(0, b.width - (vintage ? 12 : 0)), height: max(0, b.height - titleHeight - (vintage ? 12 : 0)))
+        blurView.frame = content
         blurView.autoresizingMask = [.width, .height]
-        terminal.frame = NSRect(x: 0, y: 0, width: b.width, height: b.height - titleHeight)
+        terminal.frame = content
         terminal.autoresizingMask = [.width, .height]
+        container.needsDisplay = true
     }
 
     /// Returns the wallpaper view and the rect (in its flipped coordinates) under the terminal area.
@@ -170,8 +230,14 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     @objc private func settingsChanged() {
         titleBar.title = Settings.shared.terminalTitle
         titleBar.needsDisplay = true
-        container.layer?.borderColor = Settings.shared.terminalBorderColor.cgColor
-        container.layer?.cornerRadius = CGFloat(Settings.shared.terminalCornerRadius)
+        let settings = Settings.shared
+        container.layer?.borderWidth = settings.profile == .modern ? 2 : 0
+        container.layer?.borderColor = settings.terminalBorderColor.cgColor
+        container.layer?.cornerRadius = settings.profile == .modern ? CGFloat(settings.terminalCornerRadius) : 0
+        window.hasShadow = settings.profile == .vintage
+        container.needsDisplay = true
+        titleBar.needsDisplay = true
+        layoutSubviews()
         updateFocus(window.isKeyWindow)
         applyVisibility(makeKey: false)
     }

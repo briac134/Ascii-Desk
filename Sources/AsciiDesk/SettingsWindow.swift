@@ -21,6 +21,13 @@ final class SettingsWindowController: NSObject {
     private let terminalLineSpacing = NSSlider(value: 0, minValue: -3, maxValue: 8, target: nil, action: nil)
     private let terminalCharacterSpacing = NSSlider(value: 0, minValue: -3, maxValue: 4, target: nil, action: nil)
     private let terminalTitleHighlightWell = NSColorWell()
+    private let profilePopup = NSPopUpButton()
+    private let vintageFaceWell = NSColorWell()
+    private let vintageTitleWell = NSColorWell()
+    private let vintageTitleTextWell = NSColorWell()
+    private let vintageTextWell = NSColorWell()
+    private let vintageClientWell = NSColorWell()
+    private let vintageClientOpacity = NSSlider(value: 0.42, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let promptHighlightCheck = NSButton(checkboxWithTitle: "Highlight prompt user@host", target: nil, action: nil)
     private let convertCheck = NSButton(checkboxWithTitle: "Convert to ASCII", target: nil, action: nil)
     private let invertCheck = NSButton(checkboxWithTitle: "Invert", target: nil, action: nil)
@@ -78,11 +85,12 @@ final class SettingsWindowController: NSObject {
         animPopup.addItems(withTitles: AnimationMode.allCases.map { $0.rawValue })
         terminalButtonStylePopup.addItems(withTitles: TerminalButtonStyle.allCases.map { $0.rawValue })
         terminalFontWeightPopup.addItems(withTitles: TerminalFontWeight.allCases.map { $0.rawValue })
+        profilePopup.addItems(withTitles: TerminalProfile.allCases.map { $0.rawValue })
 
         titleField.widthAnchor.constraint(equalToConstant: 220).isActive = true
         sizeField.widthAnchor.constraint(equalToConstant: 60).isActive = true
         contrast.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        for well in [colorWell, terminalTintWell, terminalBorderWell, filterColorWell, wallpaperColorWell, asciiColorWell, terminalTitleHighlightWell] {
+        for well in [colorWell, terminalTintWell, terminalBorderWell, filterColorWell, wallpaperColorWell, asciiColorWell, terminalTitleHighlightWell, vintageFaceWell, vintageTitleWell, vintageTitleTextWell, vintageTextWell, vintageClientWell] {
             well.widthAnchor.constraint(equalToConstant: 60).isActive = true
         }
         background.widthAnchor.constraint(equalToConstant: 220).isActive = true
@@ -94,6 +102,7 @@ final class SettingsWindowController: NSObject {
         terminalLineSpacing.widthAnchor.constraint(equalToConstant: 220).isActive = true
         terminalCharacterSpacing.widthAnchor.constraint(equalToConstant: 220).isActive = true
         blurSlider.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        vintageClientOpacity.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
         let chooseImage = NSButton(title: "Choose source image…", target: self, action: #selector(pickImage))
         let adjustCrop = NSButton(title: "Adjust crop…", target: self, action: #selector(adjustCropAction))
@@ -111,7 +120,7 @@ final class SettingsWindowController: NSObject {
         let clearBtn = NSButton(title: "Clear terminal content", target: self, action: #selector(clearAction))
 
         for c in [titleField] { c.target = self; c.action = #selector(changed) }
-        for p in [fontPopup, stylePopup, animPopup, terminalButtonStylePopup, terminalFontWeightPopup] { p.target = self; p.action = #selector(changed) }
+        for p in [fontPopup, stylePopup, animPopup, terminalButtonStylePopup, terminalFontWeightPopup, profilePopup] { p.target = self; p.action = #selector(changed) }
         sizeField.target = self; sizeField.action = #selector(changed)
         contrast.target = self; contrast.action = #selector(changed)
         subjectMaskThreshold.target = self; subjectMaskThreshold.action = #selector(changed)
@@ -122,6 +131,8 @@ final class SettingsWindowController: NSObject {
         terminalLineSpacing.target = self; terminalLineSpacing.action = #selector(changed)
         terminalCharacterSpacing.target = self; terminalCharacterSpacing.action = #selector(changed)
         terminalTitleHighlightWell.target = self; terminalTitleHighlightWell.action = #selector(changed)
+        for well in [vintageFaceWell, vintageTitleWell, vintageTitleTextWell, vintageTextWell, vintageClientWell] { well.target = self; well.action = #selector(changed) }
+        vintageClientOpacity.target = self; vintageClientOpacity.action = #selector(changed)
         promptHighlightCheck.target = self; promptHighlightCheck.action = #selector(changed)
         for c in [invertCheck, subjectDetectionCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
             c.target = self; c.action = #selector(changed)
@@ -156,6 +167,7 @@ final class SettingsWindowController: NSObject {
                 row("", subjectDetectionCheck),
             ]),
             ("Terminal", [
+                row("Profile", profilePopup),
                 row("Terminal title", titleField),
                 row("Prompt user@host color", terminalTitleHighlightWell),
                 row("", promptHighlightCheck),
@@ -168,6 +180,12 @@ final class SettingsWindowController: NSObject {
                 row("Filter color", filterColorWell),
                 row("Terminal border color", terminalBorderWell),
                 row("Focus blur intensity", blurSlider),
+                row("Vintage chrome color", vintageFaceWell),
+                row("Vintage title bar color", vintageTitleWell),
+                row("Vintage title text color", vintageTitleTextWell),
+                row("Vintage terminal text color", vintageTextWell),
+                row("Vintage client tint", vintageClientWell),
+                row("Vintage client opacity", vintageClientOpacity),
                 row("", scanCheck),
             ]),
             ("Font", [
@@ -217,6 +235,20 @@ final class SettingsWindowController: NSObject {
     }
 
     private func load() {
+        profilePopup.selectItem(withTitle: s.profile.rawValue)
+        let vintageEnabled = s.profile == .vintage
+        vintageFaceWell.isEnabled = vintageEnabled
+        vintageTitleWell.isEnabled = vintageEnabled
+        vintageTitleTextWell.isEnabled = vintageEnabled
+        vintageTextWell.isEnabled = vintageEnabled
+        vintageClientWell.isEnabled = vintageEnabled
+        vintageClientOpacity.isEnabled = vintageEnabled
+        vintageFaceWell.color = s.vintageFaceColor
+        vintageTitleWell.color = s.vintageTitleColor
+        vintageTitleTextWell.color = s.vintageTitleTextColor
+        vintageTextWell.color = s.vintageTextColor
+        vintageClientWell.color = s.vintageClientColor
+        vintageClientOpacity.doubleValue = s.vintageClientOpacity
         titleField.stringValue = s.terminalTitle
         fontPopup.selectItem(withTitle: s.fontName)
         sizeField.stringValue = String(format: "%.0f", s.fontSize)
@@ -300,6 +332,16 @@ final class SettingsWindowController: NSObject {
     }
 
     @objc private func changed() {
+        if let raw = profilePopup.titleOfSelectedItem, let profile = TerminalProfile(rawValue: raw), profile != s.profile {
+            s.profile = profile
+            load()
+        }
+        s.vintageFaceColor = vintageFaceWell.color
+        s.vintageTitleColor = vintageTitleWell.color
+        s.vintageTitleTextColor = vintageTitleTextWell.color
+        s.vintageTextColor = vintageTextWell.color
+        s.vintageClientColor = vintageClientWell.color
+        s.vintageClientOpacity = vintageClientOpacity.doubleValue
         s.terminalTitle = titleField.stringValue
         if let t = fontPopup.titleOfSelectedItem { s.fontName = t }
         s.fontSize = max(4, min(32, sizeField.doubleValue))

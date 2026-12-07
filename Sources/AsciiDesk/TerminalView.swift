@@ -459,11 +459,13 @@ final class TerminalView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let s = Settings.shared
-        let color = s.terminalTextColor
+        let vintage = s.profile == .vintage
+        let color = vintage ? s.vintageTextColor : s.terminalTextColor
         let rowsToDraw = visibleRows()
 
-        let tint = s.terminalTintColor
-        tint.withAlphaComponent(s.terminalBackgroundOpacity).setFill()
+        let tint = vintage ? s.vintageClientColor : s.terminalTintColor
+        let opacity = vintage ? s.vintageClientOpacity : s.terminalBackgroundOpacity
+        tint.withAlphaComponent(opacity).setFill()
         dirtyRect.fill()
 
         // 1. Filter effect: wallpaper ASCII in green, aligned with the real wallpaper
