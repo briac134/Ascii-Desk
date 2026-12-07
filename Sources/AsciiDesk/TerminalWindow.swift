@@ -58,7 +58,7 @@ final class TitleBarView: NSView {
                 let r = NSRect(x: bounds.width - 7 - (size + gap) * CGFloat(3 - i), y: (bounds.height - size) / 2, width: size, height: size)
                 face.setFill(); NSBezierPath(rect: r).fill()
                 bevelButton(r, raised: true)
-                let buttonLabel = NSAttributedString(string: symbols[i], attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold), .foregroundColor: .black])
+                let buttonLabel = NSAttributedString(string: symbols[i], attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold), .foregroundColor: NSColor.black])
                 let bs = buttonLabel.size(); buttonLabel.draw(at: NSPoint(x: r.midX - bs.width / 2, y: r.midY - bs.height / 2))
             }
             return
