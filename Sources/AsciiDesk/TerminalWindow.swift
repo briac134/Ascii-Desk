@@ -61,8 +61,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
                                 backing: .buffered, defer: false)
         window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-        window.isOpaque = true
-        window.backgroundColor = .black
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.hasShadow = false
         window.minSize = NSSize(width: 300, height: 160)
         window.isReleasedWhenClosed = false

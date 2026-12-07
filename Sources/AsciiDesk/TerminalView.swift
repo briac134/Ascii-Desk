@@ -1,7 +1,7 @@
 import AppKit
 
 /// Terminal content area. Draws:
-///  1. a black background
+///  1. a configurable translucent dark backdrop
 ///  2. the wallpaper ASCII in green (the "filter" effect)
 ///  3. the shell text on top
 /// Includes a small ANSI/VT100 interpreter (sufficient for common CLI usage).
@@ -279,7 +279,7 @@ final class TerminalView: NSView {
         let s = Settings.shared
         let color = s.terminalColor
 
-        NSColor.black.setFill()
+        NSColor.black.withAlphaComponent(Settings.shared.terminalBackgroundOpacity).setFill()
         bounds.fill()
 
         // 1. Filter effect: wallpaper ASCII in green, aligned with the real wallpaper

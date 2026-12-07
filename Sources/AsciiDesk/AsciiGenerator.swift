@@ -17,7 +17,8 @@ enum AsciiGenerator {
                          style: AsciiStyle,
                          contrast: Double,
                          invert: Bool,
-                         edgeOnly: Bool) -> AsciiGrid? {
+                         edgeOnly: Bool,
+                         outlineThreshold: Double = 0.12) -> AsciiGrid? {
 
         guard cols > 0, rows > 0,
               let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
@@ -51,25 +52,68 @@ enum AsciiGenerator {
         let c = Float(contrast)
         lum = lum.map { min(1, max(0, ($0 - 0.5) * c + 0.5)) }
 
-        // Optional Sobel edge detection
+        // Smooth small texture/noise before Sobel, then keep only significant,
+        // connected gradients. This leaves flat regions as true spaces.
         if edgeOnly {
-            var edges = [Float](repeating: 0, count: lum.count)
+            var blurred = [Float](repeating: 0, count: lum.count)
             if rows > 2 && cols > 2 {
                 for y in 1..<(rows - 1) {
                     for x in 1..<(cols - 1) {
-                        func p(_ dx: Int, _ dy: Int) -> Float { lum[(y + dy) * cols + (x + dx)] }
-                        let gx = -p(-1,-1) - 2*p(-1,0) - p(-1,1) + p(1,-1) + 2*p(1,0) + p(1,1)
-                        let gy = -p(-1,-1) - 2*p(0,-1) - p(1,-1) + p(-1,1) + 2*p(0,1) + p(1,1)
-                        edges[y * cols + x] = min(1, sqrt(gx * gx + gy * gy) * 1.5)
+                        let i = y * cols + x
+                        blurred[i] = (lum[i - cols - 1] + 2 * lum[i - cols] + lum[i - cols + 1]
+                            + 2 * lum[i - 1] + 4 * lum[i] + 2 * lum[i + 1]
+                            + lum[i + cols - 1] + 2 * lum[i + cols] + lum[i + cols + 1]) / 16
                     }
                 }
             }
-            lum = edges
+            // Preserve the image boundary through a 3x3 replicated-edge blur.
+            if rows > 0 && cols > 0 {
+                for y in 0..<rows where y == 0 || y == rows - 1 {
+                    for x in 0..<cols { blurred[y * cols + x] = lum[y * cols + x] }
+                }
+                for y in 1..<max(1, rows - 1) where cols > 0 {
+                    blurred[y * cols] = lum[y * cols]
+                    if cols > 1 { blurred[y * cols + cols - 1] = lum[y * cols + cols - 1] }
+                }
+            }
+            var magnitude = [Float](repeating: 0, count: lum.count)
+            if rows > 2 && cols > 2 {
+                for y in 1..<(rows - 1) {
+                    for x in 1..<(cols - 1) {
+                        func p(_ dx: Int, _ dy: Int) -> Float { blurred[(y + dy) * cols + (x + dx)] }
+                        let gx = -p(-1,-1) - 2*p(-1,0) - p(-1,1) + p(1,-1) + 2*p(1,0) + p(1,1)
+                        let gy = -p(-1,-1) - 2*p(0,-1) - p(1,-1) + p(-1,1) + 2*p(0,1) + p(1,1)
+                        magnitude[y * cols + x] = min(1, sqrt(gx * gx + gy * gy) * 0.5)
+                    }
+                }
+            }
+            let peak = magnitude.max() ?? 0
+            let threshold = max(Float(outlineThreshold), peak * 0.10)
+            var mask = magnitude.map { $0 >= threshold && $0 > 0 }
+            if rows > 2 && cols > 2 {
+                for y in 1..<(rows - 1) {
+                    for x in 1..<(cols - 1) {
+                        let i = y * cols + x
+                        if mask[i] {
+                            var neighbors = 0
+                            for dy in -1...1 { for dx in -1...1 where dx != 0 || dy != 0 {
+                                if mask[(y + dy) * cols + x + dx] { neighbors += 1 }
+                            } }
+                            if neighbors < 2 { mask[i] = false }
+                        }
+                    }
+                }
+            }
+            lum = magnitude.enumerated().map { i, value in
+                guard mask[i] else { return 0 }
+                return min(1, max(0, (value - threshold) / max(0.001, 1 - threshold)))
+            }
         }
 
         let ramp = style.ramp
         var chars = [Character](repeating: " ", count: lum.count)
         for i in 0..<lum.count {
+            if edgeOnly && lum[i] <= 0 { continue }
             let idx = Int(lum[i] * Float(ramp.count - 1))
             chars[i] = ramp[max(0, min(ramp.count - 1, idx))]
         }

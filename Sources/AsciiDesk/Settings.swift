@@ -44,6 +44,9 @@ final class Settings {
             "animation": AnimationMode.none.rawValue,
             "invert": false,
             "edgeOnly": false,
+            "outlineThreshold": 0.12,
+            "convertToASCII": true,
+            "terminalBackgroundOpacity": 0.78,
             "contrast": 1.2,
             "terminalRed": 0.0,
             "terminalGreen": 1.0,
@@ -92,6 +95,18 @@ final class Settings {
     var edgeOnly: Bool {
         get { d.bool(forKey: "edgeOnly") }
         set { d.set(newValue, forKey: "edgeOnly"); notify() }
+    }
+    var outlineThreshold: Double {
+        get { d.double(forKey: "outlineThreshold") }
+        set { d.set(min(0.5, max(0.02, newValue)), forKey: "outlineThreshold"); notify() }
+    }
+    var convertToASCII: Bool {
+        get { d.bool(forKey: "convertToASCII") }
+        set { d.set(newValue, forKey: "convertToASCII"); notify() }
+    }
+    var terminalBackgroundOpacity: Double {
+        get { d.double(forKey: "terminalBackgroundOpacity") }
+        set { d.set(min(1, max(0.25, newValue)), forKey: "terminalBackgroundOpacity"); notify() }
     }
     var contrast: Double {
         get { d.double(forKey: "contrast") }

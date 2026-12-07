@@ -7,13 +7,14 @@ background level are adjustable independently in Settings.
 
 ## Features
 
-- ASCII wallpaper generated from any source image (outline mode, contrast, invert)
+- Wallpaper can show imported images as-is or convert them to ASCII (conversion is enabled by default)
+- ASCII wallpaper generated from any source image, with aspect-correct rendering, denoised outline mode, contrast and invert
 - Sits behind desktop icons, on every screen and every Space
 - Real shell (`$SHELL`, login mode) through a pseudo-terminal
-- Draggable, resizable terminal window with a customizable title (window buttons are decorative)
+- Draggable, resizable terminal with customizable title and text color, plus an adjustable translucent backdrop for readability (window buttons are decorative)
 - Several styles and animations: static, flicker, glitch, mouse ripple
 - Menu bar app, hidden from the Dock
-- Settings: title, font and size, wallpaper/terminal colors, background level, style, animation, source image, terminal visibility, remembered position
+- Settings: title, font and size, wallpaper/terminal colors, terminal backdrop opacity, outline threshold, style, animation, source image/conversion, terminal visibility, remembered position
 - "Clear terminal" from the menu bar, the settings window, or ⌘K
 
 ## Requirements

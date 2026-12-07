@@ -11,6 +11,9 @@ final class SettingsWindowController: NSObject {
     private let stylePopup = NSPopUpButton()
     private let animPopup = NSPopUpButton()
     private let contrast = NSSlider(value: 1.2, minValue: 0.5, maxValue: 2.5, target: nil, action: nil)
+    private let outlineThreshold = NSSlider(value: 0.12, minValue: 0.02, maxValue: 0.5, target: nil, action: nil)
+    private let terminalOpacity = NSSlider(value: 0.78, minValue: 0.25, maxValue: 1, target: nil, action: nil)
+    private let convertCheck = NSButton(checkboxWithTitle: "Convert to ASCII", target: nil, action: nil)
     private let invertCheck = NSButton(checkboxWithTitle: "Invert", target: nil, action: nil)
     private let edgeCheck = NSButton(checkboxWithTitle: "Outline only (edge detection)", target: nil, action: nil)
     private let showCheck = NSButton(checkboxWithTitle: "Show terminal window", target: nil, action: nil)
@@ -62,6 +65,8 @@ final class SettingsWindowController: NSObject {
         colorWell.widthAnchor.constraint(equalToConstant: 60).isActive = true
         asciiColorWell.widthAnchor.constraint(equalToConstant: 60).isActive = true
         background.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        outlineThreshold.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        terminalOpacity.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
         let chooseImage = NSButton(title: "Choose source image…", target: self, action: #selector(pickImage))
         let resetImage = NSButton(title: "Reset", target: self, action: #selector(resetImageAction))
@@ -72,7 +77,9 @@ final class SettingsWindowController: NSObject {
         for p in [fontPopup, stylePopup, animPopup] { p.target = self; p.action = #selector(changed) }
         sizeField.target = self; sizeField.action = #selector(changed)
         contrast.target = self; contrast.action = #selector(changed)
-        for c in [invertCheck, edgeCheck, showCheck, rememberCheck, scanCheck] {
+        outlineThreshold.target = self; outlineThreshold.action = #selector(changed)
+        terminalOpacity.target = self; terminalOpacity.action = #selector(changed)
+        for c in [invertCheck, edgeCheck, showCheck, rememberCheck, scanCheck, convertCheck] {
             c.target = self; c.action = #selector(changed)
         }
         colorWell.target = self; colorWell.action = #selector(changed)
@@ -86,10 +93,13 @@ final class SettingsWindowController: NSObject {
             row("ASCII style", stylePopup),
             row("Animation", animPopup),
             row("Contrast", contrast),
-            row("Terminal/filter color", colorWell),
+            row("Outline threshold", outlineThreshold),
+            row("Terminal backdrop opacity", terminalOpacity),
+            row("Terminal text/filter color", colorWell),
             row("Wallpaper ASCII color", asciiColorWell),
             row("Background level", background),
             row("Source image", imageRow),
+            row("", convertCheck),
             row("", imageLabel),
             row("", invertCheck),
             row("", edgeCheck),
@@ -115,6 +125,9 @@ final class SettingsWindowController: NSObject {
         stylePopup.selectItem(withTitle: s.style.rawValue)
         animPopup.selectItem(withTitle: s.animation.rawValue)
         contrast.doubleValue = s.contrast
+        outlineThreshold.doubleValue = s.outlineThreshold
+        terminalOpacity.doubleValue = s.terminalBackgroundOpacity
+        convertCheck.state = s.convertToASCII ? .on : .off
         invertCheck.state = s.invert ? .on : .off
         edgeCheck.state = s.edgeOnly ? .on : .off
         scanCheck.state = s.scanlines ? .on : .off
@@ -133,6 +146,9 @@ final class SettingsWindowController: NSObject {
         if let t = stylePopup.titleOfSelectedItem, let v = AsciiStyle(rawValue: t) { s.style = v }
         if let t = animPopup.titleOfSelectedItem, let v = AnimationMode(rawValue: t) { s.animation = v }
         s.contrast = contrast.doubleValue
+        s.outlineThreshold = outlineThreshold.doubleValue
+        s.terminalBackgroundOpacity = terminalOpacity.doubleValue
+        s.convertToASCII = convertCheck.state == .on
         s.invert = invertCheck.state == .on
         s.edgeOnly = edgeCheck.state == .on
         s.scanlines = scanCheck.state == .on
@@ -146,7 +162,7 @@ final class SettingsWindowController: NSObject {
 
     @objc private func pickImage() {
         let p = NSOpenPanel()
-        p.allowedContentTypes = [.png, .jpeg, .tiff, .heic]
+        p.allowedContentTypes = [.image]
         p.canChooseDirectories = false
         if p.runModal() == .OK, let url = p.url {
             s.sourceImagePath = url.path
