@@ -426,7 +426,11 @@ final class TerminalView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if selectionAnchor == selectionExtent { selectionAnchor = nil; selectionExtent = nil }
+        if let anchor = selectionAnchor, let extent = selectionExtent,
+           anchor.row == extent.row && anchor.col == extent.col {
+            selectionAnchor = nil
+            selectionExtent = nil
+        }
         needsDisplay = true
     }
 
