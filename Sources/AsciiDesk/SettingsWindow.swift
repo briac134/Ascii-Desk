@@ -70,27 +70,33 @@ final class SettingsWindowController: NSObject {
     private func row(_ label: String, _ control: NSView) -> NSStackView {
         let l = NSTextField(labelWithString: label)
         l.alignment = .right
-        l.widthAnchor.constraint(equalToConstant: 130).isActive = true
+        l.widthAnchor.constraint(equalToConstant: 150).isActive = true
         let r = NSStackView(views: [l, control])
         r.orientation = .horizontal
         r.alignment = .centerY
+        r.distribution = .fill
         r.spacing = 8
         return r
     }
 
-    private func section(_ title: String, _ controls: [NSView]) -> NSView {
-        let stack = NSStackView(views: controls)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.distribution = .fill
-        stack.spacing = 9
-        let box = NSBox()
-        box.boxType = .primary
-        box.title = title
-        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
-        box.contentView = stack
-        box.sizeToFit()
-        return box
+    /// A section is composed entirely of arranged subviews so its title and
+    /// controls participate in the same measured, scrollable layout.
+    private func section(_ title: String, _ controls: [NSView]) -> NSStackView {
+        let heading = NSTextField(labelWithString: title)
+        heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        let content = NSStackView(views: controls)
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.distribution = .fill
+        content.spacing = 9
+
+        let group = NSStackView(views: [heading, content])
+        group.orientation = .vertical
+        group.alignment = .leading
+        group.distribution = .fill
+        group.spacing = 10
+        content.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
+        return group
     }
 
     private func build() {
@@ -106,6 +112,9 @@ final class SettingsWindowController: NSObject {
 
         titleField.widthAnchor.constraint(equalToConstant: 220).isActive = true
         sizeField.widthAnchor.constraint(equalToConstant: 60).isActive = true
+        for popup in [fontPopup, stylePopup, colorModePopup, animPopup, terminalButtonStylePopup, terminalFontWeightPopup, profilePopup] {
+            popup.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        }
         contrast.widthAnchor.constraint(equalToConstant: 220).isActive = true
         for well in [colorWell, terminalTintWell, terminalBorderWell, filterColorWell, wallpaperColorWell, asciiColorWell, terminalTitleHighlightWell, vintageFaceWell, vintageTitleWell, vintageTitleTextWell, vintageTextWell, vintageClientWell] {
             well.widthAnchor.constraint(equalToConstant: 60).isActive = true
@@ -126,7 +135,7 @@ final class SettingsWindowController: NSObject {
         let resetImage = NSButton(title: "Reset", target: self, action: #selector(resetImageAction))
         let imageRow = NSStackView(views: [chooseImage, adjustCrop, resetImage])
         let cropTitle = NSTextField(labelWithString: "Image crop preview — drag the rectangle or use the controls")
-        cropPreview.widthAnchor.constraint(equalToConstant: 520).isActive = true
+        cropPreview.widthAnchor.constraint(equalToConstant: 500).isActive = true
         cropPreview.heightAnchor.constraint(equalToConstant: 240).isActive = true
         for slider in [cropZoom, cropHorizontal, cropVertical] {
             slider.widthAnchor.constraint(equalToConstant: 340).isActive = true
@@ -211,23 +220,37 @@ final class SettingsWindowController: NSObject {
         tabs.autoresizingMask = [.width, .height]
         for (title, controls) in categories {
             let stack = FlippedSettingsStackView(views: controls)
+            stack.translatesAutoresizingMaskIntoConstraints = false
             stack.orientation = .vertical
             stack.alignment = .leading
             stack.distribution = .fill
-            stack.spacing = 10
-            stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+            stack.spacing = 14
+            stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+            stack.setContentHuggingPriority(.required, for: .vertical)
+            stack.setContentCompressionResistancePriority(.required, for: .vertical)
+            for section in controls {
+                section.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
+            }
 
             let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 720, height: 590))
+            scroll.autoresizingMask = [.width, .height]
             scroll.hasVerticalScroller = true
             scroll.autohidesScrollers = true
-            let contentWidth: CGFloat = 680
-            let contentHeight = max(stack.fittingSize.height, scroll.bounds.height)
+            scroll.borderType = .noBorder
             let documentView = FlippedSettingsDocumentView(
-                frame: NSRect(x: 0, y: 0, width: contentWidth, height: contentHeight)
+                frame: NSRect(x: 0, y: 0, width: 680, height: 590)
             )
-            stack.frame = NSRect(x: 0, y: 0, width: contentWidth, height: stack.fittingSize.height)
+            documentView.translatesAutoresizingMaskIntoConstraints = false
             documentView.addSubview(stack)
             scroll.documentView = documentView
+            NSLayoutConstraint.activate([
+                documentView.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor, constant: 0),
+                documentView.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor, constant: 0),
+                stack.leadingAnchor.constraint(equalTo: documentView.leadingAnchor),
+                stack.trailingAnchor.constraint(equalTo: documentView.trailingAnchor),
+                stack.topAnchor.constraint(equalTo: documentView.topAnchor),
+                stack.bottomAnchor.constraint(equalTo: documentView.bottomAnchor)
+            ])
             let item = NSTabViewItem(identifier: title)
             item.label = title
             item.view = scroll
