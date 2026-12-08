@@ -143,6 +143,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     private let container = TerminalChromeView()
     private let blurView = NSVisualEffectView()
     private weak var manager: WallpaperManager?
+    private weak var excludedWallpaperView: AsciiWallpaperView?
     private let titleHeight: CGFloat = 32
 
     init(manager: WallpaperManager) {
@@ -217,12 +218,22 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
 
     /// Returns the wallpaper view and the rect (in its flipped coordinates) under the terminal area.
     private func currentWallpaper() -> (AsciiWallpaperView, NSRect)? {
-        guard let (view, screen) = manager?.view(for: window.screen) else { return nil }
+        guard let (view, screen) = manager?.view(for: window.screen) else {
+            excludedWallpaperView?.setTerminalRect(nil)
+            excludedWallpaperView = nil
+            return nil
+        }
+        if excludedWallpaperView !== view {
+            excludedWallpaperView?.setTerminalRect(nil)
+            excludedWallpaperView = view
+        }
         let termRectInWindow = terminal.convert(terminal.bounds, to: nil)
         let onScreen = window.convertToScreen(termRectInWindow)
         let x = onScreen.minX - screen.frame.minX
         let yFromTop = screen.frame.maxY - onScreen.maxY
-        return (view, NSRect(x: x, y: yFromTop, width: onScreen.width, height: onScreen.height))
+        let wallpaperRect = NSRect(x: x, y: yFromTop, width: onScreen.width, height: onScreen.height)
+        view.setTerminalRect(window.isVisible ? wallpaperRect : nil)
+        return (view, wallpaperRect)
     }
 
     @objc private func clearNotification() { clear() }
@@ -252,6 +263,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         } else {
             window.orderOut(nil)
         }
+        // Removing/hiding the terminal restores wallpaper glyphs in its old area.
+        _ = currentWallpaper()
     }
 
     func toggle() { Settings.shared.showTerminal.toggle() }

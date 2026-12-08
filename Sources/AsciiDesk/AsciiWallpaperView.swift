@@ -7,6 +7,7 @@ final class AsciiWallpaperView: NSView {
 
     private var grid: AsciiGrid?
     private var cellSize = NSSize(width: 5, height: 9)
+    private var terminalRect: NSRect?
     private var timer: Timer?
     private var mouseLocation = NSPoint(x: -1000, y: -1000)
     private var phase: Double = 0
@@ -90,6 +91,14 @@ final class AsciiWallpaperView: NSView {
                 self.needsDisplay = true
             }
         }
+    }
+
+    /// Keep the wallpaper glyph layer out from underneath the terminal. The terminal
+    /// draws the same cached grid in this screen-space rectangle, recolored only.
+    func setTerminalRect(_ rect: NSRect?) {
+        guard terminalRect != rect else { return }
+        terminalRect = rect
+        needsDisplay = true
     }
 
     private func sourceImage() -> NSImage {
@@ -206,23 +215,9 @@ final class AsciiWallpaperView: NSView {
                         glyphColor = sampled
                     }
                 } else {
-                    // Filter glyphs sit over a dark translucent terminal tint. Keep
-                    // configured dark filter colors legible by lifting their luma.
-                    if let rgb = color.usingColorSpace(.deviceRGB) {
-                        let luminance = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
-                        let minimumLuminance: CGFloat = 0.45
-                        if luminance < minimumLuminance {
-                            let amount = (minimumLuminance - luminance) / max(0.001, 1 - luminance)
-                            glyphColor = color.blended(withFraction: amount, of: .white) ?? color
-                        } else {
-                            glyphColor = color
-                        }
-                    } else {
-                        glyphColor = color
-                    }
-                    // Do not let dim source brightness or animation reduce the
-                    // terminal's filter glyph opacity below a readable floor.
-                    alpha = max(0.55, alpha)
+                    // Preserve the wallpaper grid's per-cell opacity/infill; the
+                    // filtered pass changes only glyph color, not its appearance.
+                    glyphColor = color
                 }
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: f,
@@ -239,7 +234,18 @@ final class AsciiWallpaperView: NSView {
         if s.convertToASCII {
             (s.wallpaperColor.blended(withFraction: CGFloat(s.backgroundWhite), of: .white) ?? s.wallpaperColor).setFill()
             dirtyRect.fill()
+            // The terminal redraws this exact grid in green. Omit wallpaper glyphs
+            // beneath it so blank cells in the shared grid cannot reveal dark glyphs.
+            NSGraphicsContext.current?.saveGraphicsState()
+            let glyphClip = NSBezierPath()
+            glyphClip.windingRule = .evenOdd
+            glyphClip.appendRect(dirtyRect)
+            if let terminalRect, terminalRect.intersects(dirtyRect) {
+                glyphClip.appendRect(terminalRect.intersection(dirtyRect))
+            }
+            glyphClip.addClip()
             drawGrid(in: dirtyRect, color: s.asciiColor)
+            NSGraphicsContext.current?.restoreGraphicsState()
         } else {
             drawSourceImage(in: dirtyRect)
         }
