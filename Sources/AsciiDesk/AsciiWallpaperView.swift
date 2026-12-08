@@ -74,10 +74,7 @@ final class AsciiWallpaperView: NSView {
 
         rebuildToken += 1
         let token = rebuildToken
-        // Do not leave a grid rendered under an earlier set of display settings
-        // on screen while a replacement is being generated asynchronously.
-        grid = nil
-        guard s.convertToASCII else { needsDisplay = true; return }
+        guard s.convertToASCII else { grid = nil; needsDisplay = true; return }
         let image = sourceImage()
         let style = s.style, contrast = s.contrast, invert = s.invert
         let isolate = s.subjectDetection, threshold = s.subjectMaskThreshold
@@ -135,7 +132,6 @@ final class AsciiWallpaperView: NSView {
         let f = font()
         let s = Settings.shared
         let useOriginal = useSourceColors && s.wallpaperColorMode == .original
-        let useMonochrome = useSourceColors && s.wallpaperColorMode == .monochrome
         var colorCache: [UInt32: NSColor] = [:]
 
         let startCol = max(0, Int(dirty.minX / cellSize.width))
@@ -167,11 +163,7 @@ final class AsciiWallpaperView: NSView {
                     continue
                 }
                 var drawChar = ch
-                // In monochrome, luminance is already represented by the chosen
-                // glyph. Applying it again as foreground alpha makes the darkest
-                // glyphs disappear against the wallpaper background. Original
-                // colors retain luminance-based opacity to preserve sampled detail.
-                var alpha: CGFloat = useMonochrome ? 1 : 0.35 + 0.65 * CGFloat(grid.brightness[i])
+                var alpha: CGFloat = 0.35 + 0.65 * CGFloat(grid.brightness[i])
                 switch s.animation {
                 case .flicker:
                     let n = sin(phase * 3 + Double(col) * 0.7 + Double(row) * 1.3)

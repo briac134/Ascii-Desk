@@ -68,23 +68,14 @@ final class SettingsWindowController: NSObject {
     }
 
     private func row(_ label: String, _ control: NSView) -> NSStackView {
-        let views: [NSView]
-        if label.isEmpty {
-            // Unlabelled checkboxes should start at the section's leading edge,
-            // not inherit a 150-point empty label column.
-            views = [control]
-        } else {
-            let l = NSTextField(labelWithString: label)
-            l.alignment = .right
-            l.widthAnchor.constraint(equalToConstant: 150).isActive = true
-            views = [l, control]
-        }
-        let r = NSStackView(views: views)
+        let l = NSTextField(labelWithString: label)
+        l.alignment = .right
+        l.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        let r = NSStackView(views: [l, control])
         r.orientation = .horizontal
         r.alignment = .centerY
         r.distribution = .fill
         r.spacing = 8
-        r.setContentHuggingPriority(.required, for: .vertical)
         return r
     }
 
@@ -98,20 +89,13 @@ final class SettingsWindowController: NSObject {
         content.alignment = .leading
         content.distribution = .fill
         content.spacing = 9
-        content.setContentHuggingPriority(.required, for: .vertical)
-        content.setContentCompressionResistancePriority(.required, for: .vertical)
 
         let group = NSStackView(views: [heading, content])
         group.orientation = .vertical
         group.alignment = .leading
         group.distribution = .fill
         group.spacing = 10
-        group.setContentHuggingPriority(.required, for: .vertical)
-        group.setContentCompressionResistancePriority(.required, for: .vertical)
         content.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
-        for control in controls where control is NSTextField {
-            control.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
-        }
         return group
     }
 
