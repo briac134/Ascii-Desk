@@ -1,78 +1,241 @@
+<div align="center">
+
 # AsciiDesk
 
-An interactive ASCII wallpaper for macOS. AsciiDesk replaces your desktop background with a
-live, generated ASCII-art scene and floats a real, working terminal on it. The terminal acts as
-a configurable-color filter over the ASCII art behind it. The wallpaper character color and
-background level are adjustable independently in Settings. Choose **Monochrome** to use the custom ASCII color, or **Original colors** to color each glyph with the quantized average source-image color sampled for that ASCII cell. Sampled colors are cached with the generated grid; the terminal’s filter tint remains independent.
+### Give your Mac desktop a little terminal-window magic.
+
+Turn an image into a live ASCII desktop scene, then work in a resizable terminal that sits right on top of it.
+
+[![macOS 12+](https://img.shields.io/badge/macOS-12%2B-111827?logo=apple&logoColor=white)](https://www.apple.com/macos/)
+[![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-supported-6E40C9?logo=apple&logoColor=white)](https://www.apple.com/mac/)
+[![Swift 5.7+](https://img.shields.io/badge/Swift-5.7%2B-F05138?logo=swift&logoColor=white)](https://swift.org/)
+[![Build with make](https://img.shields.io/badge/build-make-2D6A4F?logo=gnubash&logoColor=white)](#build)
+
+[Quick start](#quick-start) · [Features](#features) · [Settings](#settings-at-a-glance) · [FAQ](#faq)
+
+</div>
+
+---
+
+## Preview
+
+<!-- Add the selected screenshots to docs/ using the filenames below. -->
+
+| Desktop scene | Settings | Image → ASCII |
+|:---:|:---:|:---:|
+|<img width="1512" height="982" alt="a garder 3" src="https://github.com/user-attachments/assets/5ef56d29-eecf-4f00-8298-a31c915fe94b" />| <img width="1512" height="982" alt="Capture d’écran 2026-12-08 à 12 49 13" src="https://github.com/user-attachments/assets/dd8c1da4-6b7a-48fa-94a1-bcc55b66593e" />| <img width="1512" height="982" alt="a garder 2" src="https://github.com/user-attachments/assets/a2c86bb8-6f94-48a7-8b4a-6c8bee320293" />|
+| **The desktop in action** | **Tune the look and behavior** | **From source image to character art** |
+
+
+
+## What is AsciiDesk?
+
+AsciiDesk is a macOS menu bar app that can display a chosen image as your desktop wallpaper or render it as ASCII art. A real shell runs in a movable, resizable terminal window layered over the desktop. The wallpaper is placed behind desktop icons and managed across connected displays and Spaces.
+
+The terminal also acts as a colored filter over the ASCII scene beneath its client area. Its default filter tint is green; when the terminal is focused, an adjustable blur effect (with a dark readability veil) is applied where the system permits. The terminal frame/border remains visible and its color is configurable. Change the window title in Settings, and clear the terminal from the menu bar, Settings, or with **⌘K**.
+
+## Quick start
+
+### Requirements
+
+- macOS 12 Monterey or later
+- Apple Silicon Mac
+- Swift 5.7 or newer (install the Xcode Command Line Tools if needed)
+
+```sh
+xcode-select --install
+```
+
+### Build and run from source
+
+Clone the repository, then run:
+
+```sh
+git clone https://github.com/briac134/Ascii-Desk.git
+cd Ascii-Desk
+make run
+```
+
+`make run` builds the release executable and launches it. AsciiDesk appears in the menu bar; it does not add an icon to the Dock.
+
+To create an app bundle instead:
+
+```sh
+make app
+open AsciiDesk.app
+```
+
+For installation into `/Applications`:
+
+```sh
+make install
+```
 
 ## Features
 
-- Wallpaper can show imported images as-is or convert them to ASCII (conversion is enabled by default); image upload offers a screen-ratio crop picker with a live, draggable crop preview and zoom/position controls
-- ASCII wallpaper generated from any source image, with aspect-correct rendering, contrast and invert; choose Monochrome (custom color) or Original colors (cached, quantized per-cell source colors); optional subject detection isolates the main subject while retaining its internal luminance detail in ASCII and leaving the background empty. It tries Apple's Vision foreground-instance mask on macOS 14+, person segmentation on macOS 12+, then attention saliency, with a border-color flood-fill fallback. Vision confidence is hard-thresholded at the sampled ASCII-cell centers without dilation or feathering to avoid edge halos; the raw mask is cached by source-image path.
-- Sits behind desktop icons, on every screen and every Space
-- Real shell (`$SHELL`, login mode) through a pseudo-terminal; primary-screen scrollback retains up to 5,000 rows, navigable with the mouse wheel or Shift+PageUp/PageDown
-- Draggable, resizable terminal with selectable Modern and Vintage profiles. Modern retains the rounded translucent terminal styling; Vintage uses square Windows 95-style bevelled chrome with a configurable title bar and translucent client area; border color and corner radius (0–40 pt) are customizable in Settings. Header buttons are decorative (non-functional) and can use Classic ASCII, Mac traffic lights, Minimal, Square or Round Windows-like styling, or be hidden; their size is adjustable. Terminal font weight and line/character spacing are also adjustable live without changing the terminal grid alignment. Focus activates an adjustable compositor blur where available and a deterministic intensity-scaled dark veil for readability; the ASCII grid is cached and reused while moving the terminal.
-- Several styles and animations: static, flicker, glitch, mouse ripple
-- Menu bar app, hidden from the Dock
-- Settings are organized into scrollable Wallpaper, Terminal, and Behavior & Advanced tabs, with labeled section groups. Wallpaper contains source image/crop preview, subject detection, color mode, style, font/density, contrast, background, and animation. Terminal separates Modern and Vintage profile controls and includes title/prompt highlighting, text/filter colors, opacity, blur, and profile-specific chrome. Behavior & Advanced contains visibility, position, and display effects. Existing preference keys remain compatible; the new color-mode preference defaults to Monochrome.
-- "Clear terminal" from the menu bar, the settings window, or ⌘K
+| Feature | What it does |
+|---|---|
+| Image or ASCII wallpaper | Choose a source image, crop it to the screen, then display it as-is or convert it to ASCII. |
+| Multiple ASCII styles | Choose Classic, Silhouette, Dense, or Blocks; adjust font, size, contrast, inversion, and background. |
+| Flexible color | Use a custom monochrome glyph color or sample original image colors per character cell. The terminal filter color is independent. |
+| Optional subject detection | Use Apple's Vision image-analysis requests to isolate a subject when available; the generator also has a fallback mask path. This setting is optional. |
+| Terminal over wallpaper | A shell-backed, pseudo-terminal session in a draggable and resizable window with Modern and Vintage appearances. |
+| Terminal filter overlay | The area beneath the terminal displays the ASCII scene in the configured filter color (green by default). Focus adds adjustable blur where supported and a dark veil for legibility. |
+| Customizable window chrome | Set a window title, border color, corner radius, header/button style and size; choose Modern or Vintage profile. |
+| Motion and display effects | Select Static, Flicker, Glitch, or Mouse ripple animation; additional display effects are available in settings. |
+| Multi-display desktop | Creates a wallpaper window for each connected screen, behind desktop icons and across Spaces. |
+| Menu bar controls | Show or hide the terminal, open Settings, clear the terminal, or quit from the menu bar. |
 
-## Requirements
+## Settings at a glance
 
-- macOS 12 Monterey or later (Apple Silicon)
-- Swift 5.7+ toolchain (Xcode Command Line Tools: `xcode-select --install`)
+Open **Menu bar → Settings…**. Changes apply as you adjust them.
 
-## Build
+### Wallpaper
+
+- Choose a source image and adjust its crop, zoom, and position.
+- Toggle image-to-ASCII conversion, subject detection, and inversion.
+- Pick an ASCII style, font, color mode, contrast, background level, and animation.
+- Adjust the custom ASCII and wallpaper background colors.
+
+### Terminal
+
+- Select **Modern** or **Vintage** profile; tune each profile's available appearance controls.
+- Customize the title, text and filter colors, opacity, border, corner radius, and focus blur.
+- Adjust header/button appearance, font weight, line spacing, and character spacing.
+- Use the clear-terminal control in Settings, or press **⌘K**.
+
+### Behavior & Advanced
+
+- Configure terminal visibility and remembered position.
+- Toggle available display effects and review behavior notes.
+
+## How it works
+
+1. **Choose an image.** AsciiDesk loads a source image and lets you crop and position it for your display.
+2. **Generate the character grid.** The image is sampled into cells and translated to glyphs using luminance, the chosen ASCII ramp, and appearance settings. Original-colors mode can color cells with sampled image colors.
+3. **Optionally detect the subject.** When enabled, the generator attempts Apple's Vision foreground/person/saliency analysis as available, with a fallback segmentation path. Detection results are used to decide which grid cells are drawn; subject detection is not required for ASCII conversion.
+4. **Place the wallpaper and terminal.** Wallpaper windows are created per screen behind desktop icons. The terminal draws the same generated grid through its content area in the filter color, while rendering the shell session over it.
+5. **Respond to focus.** Focusing the terminal activates the adjustable blur where supported and a dark veil to improve contrast. The window frame remains visible, and title and border styling can be changed in Settings.
+
+## Build targets
+
+The project Makefile provides these targets:
 
 ```sh
-make build     # release binary in .build/release/AsciiDesk
-make run       # build and run
-make app       # create AsciiDesk.app (no Dock icon, ad-hoc signed)
-make install   # copy AsciiDesk.app to /Applications
-make clean
+make build                 # Release executable: .build/release/AsciiDesk
+make run                   # Build and launch
+make app                   # Build AsciiDesk.app (ad-hoc signed)
+make install               # Copy AsciiDesk.app to /Applications
+make dmg                   # Create dist/AsciiDesk-<version>.dmg
+make dmg VERSION=1.2.0     # Set the disk-image version
+make clean                 # Clean Swift build artifacts, app bundle, and dist/
 ```
 
-## Releases / Building a DMG
-
-Create a drag-and-drop disk image with:
-
-```sh
-make dmg
-# or set a release version
-make dmg VERSION=1.2.0
-```
-
-The image is written to `dist/AsciiDesk-<version>.dmg`. The app is ad-hoc signed and is not notarized. On first launch, macOS may block it; Control-click (right-click) the app and choose **Open**, or use **System Settings > Privacy & Security > Open Anyway**.
-
-To publish a versioned image with GitHub CLI, for example:
+The app bundle and disk image are ad-hoc signed, not notarized. For a versioned release, for example:
 
 ```sh
 gh release create v1.2.0 dist/AsciiDesk-1.2.0.dmg
 ```
 
-## Usage
+## Project structure
 
-Launch the app; a `>_` icon appears in the menu bar.
-
-| Action                  | How                                     |
-|-------------------------|-----------------------------------------|
-| Show / hide terminal    | Menu bar > Show / Hide Terminal         |
-| Clear terminal          | Menu bar > Clear Terminal, or ⌘K        |
-| Change image, style…    | Menu bar > Settings…                    |
-| Quit                    | Menu bar > Quit AsciiDesk               |
-
-## Limitations
-
-- The built-in terminal emulator covers common VT100/ANSI sequences (cursor movement, colors,
-  erase). Full-screen apps such as `vim` or `htop` may render imperfectly.
-- The built-in emulator is not a full terminal implementation; scrollback is limited to the primary screen.
-- ANSI colors are shown while the terminal is focused; while unfocused, text is shown in the configured terminal text color. The optional prompt highlight targets the current `user@short-host` prefix when it begins a terminal row.
+```text
+Ascii-Desk/
+├── Makefile
+├── Package.swift
+├── Resources/
+│   └── Info.plist
+└── Sources/
+    └── AsciiDesk/
+        ├── main.swift
+        ├── AppDelegate.swift
+        ├── Settings.swift
+        ├── SettingsWindow.swift
+        ├── WallpaperManager.swift
+        ├── AsciiGenerator.swift
+        ├── AsciiWallpaperView.swift
+        ├── TerminalWindow.swift
+        ├── TerminalView.swift
+        └── PTYSession.swift
+```
 
 ## Roadmap
 
-- Broader terminal-emulation compatibility
-- More ASCII styles and animations
+- [ ] Fix small rendering bugs
+- [ ] Broaden terminal-emulation compatibility
+- [ ] Add more ASCII styles and animations
+- [ ] Optimize to improve rendering speed and performances
+
+## Contributing
+
+Issues, ideas, and pull requests are welcome. For a change, please:
+
+1. Open an issue or discussion for substantial proposals.
+2. Keep changes focused and describe the user-visible behavior.
+3. Build with `make build` and, where possible, try the relevant workflow on a Mac.
+4. Include screenshots for visual changes and update this README if behavior or setup changes.
 
 ## License
 
-MIT
+Ascii Desk is released under the [MIT License](https://opensource.org/license/mit)
+
+<details>
+<summary>FAQ</summary>
+
+### Does AsciiDesk replace the desktop wallpaper?
+
+It draws a desktop-level window behind desktop icons. It can show the selected image directly or convert it to ASCII.
+
+### Is the terminal a real shell?
+
+Yes. A shell session is launched through a pseudo-terminal using `$SHELL` (with `/bin/sh` as a fallback). The visual terminal emulator implements common VT100/ANSI behavior; it is not a full terminal emulator.
+
+### How do I clear the terminal?
+
+Choose **Clear Terminal** from the menu bar, click the clear control in Settings, or press **⌘K**.
+
+### Can I use more than one display?
+
+The wallpaper manager creates a wallpaper window for each connected screen. Terminal positioning/display behavior can be adjusted in Settings.
+
+### Is subject detection always on?
+
+No. It is an optional Wallpaper setting. The available Vision request/fallback path depends on the macOS environment and image.
+
+</details>
+
+<details>
+<summary>Troubleshooting</summary>
+
+### The app is missing from the Dock
+
+That is intentional: AsciiDesk is a menu bar app and uses the accessory activation policy. Look for its terminal icon in the menu bar.
+
+### macOS warns when opening the app bundle
+
+The Makefile creates an ad-hoc-signed app and does not notarize it. On first launch, Control-click the app and choose **Open**, or use **System Settings → Privacy & Security → Open Anyway** if macOS offers that option.
+
+### The wallpaper or terminal filter does not look exactly like a standard wallpaper effect
+
+Desktop-level windows and effects such as backdrop blur can vary with system behavior. The terminal uses an adjustable dark veil as a readability fallback when blur behind the window is unavailable.
+
+### A full-screen terminal program looks wrong
+
+The built-in emulator supports common VT100/ANSI sequences, but full-screen programs such as `vim` or `htop` may render imperfectly. It is not a drop-in replacement for a general-purpose terminal emulator.
+
+### Scrollback is limited
+
+Scrollback is retained on the primary screen only (up to 5,000 rows). Use the mouse wheel or **Shift+PageUp/PageDown** to navigate it.
+
+</details>
+
+<details>
+<summary>Advanced notes</summary>
+
+- Wallpaper glyph colors and terminal filter tint are independent. Original-colors mode uses sampled, quantized source colors cached with the generated grid; a filtered pass uses the configured filter tint.
+- The terminal overlay reuses the generated wallpaper grid as it moves, rather than regenerating the ASCII image for each window movement.
+- Terminal header buttons are decorative styling and do not perform window actions.
+- ANSI colors are shown while the terminal is focused; while unfocused, terminal text uses the configured text color. Optional prompt highlighting targets the current `user@short-host` prefix when it begins a terminal row.
+- Vision subject segmentation uses available image-analysis requests and a fallback; results can vary with the image and operating-system APIs available.
+
+</details>
