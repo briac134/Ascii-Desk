@@ -9,6 +9,7 @@ final class SettingsWindowController: NSObject {
     private let fontPopup = NSPopUpButton()
     private let sizeField = NSTextField()
     private let stylePopup = NSPopUpButton()
+    private let colorModePopup = NSPopUpButton()
     private let animPopup = NSPopUpButton()
     private let contrast = NSSlider(value: 1.2, minValue: 0.5, maxValue: 2.5, target: nil, action: nil)
     private let subjectMaskThreshold = NSSlider(value: 0.12, minValue: 0.02, maxValue: 0.5, target: nil, action: nil)
@@ -77,11 +78,27 @@ final class SettingsWindowController: NSObject {
         return r
     }
 
+    private func section(_ title: String, _ controls: [NSView]) -> NSView {
+        let stack = NSStackView(views: controls)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.distribution = .fill
+        stack.spacing = 9
+        let box = NSBox()
+        box.boxType = .primary
+        box.title = title
+        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
+        box.contentView = stack
+        box.sizeToFit()
+        return box
+    }
+
     private func build() {
         let monos = ["Menlo", "Monaco", "Courier New", "SF Mono", "Andale Mono", "Courier"]
         let available = monos.filter { NSFont(name: $0, size: 12) != nil }
         fontPopup.addItems(withTitles: available)
         stylePopup.addItems(withTitles: AsciiStyle.allCases.map { $0.rawValue })
+        colorModePopup.addItems(withTitles: WallpaperColorMode.allCases.map { $0.rawValue })
         animPopup.addItems(withTitles: AnimationMode.allCases.map { $0.rawValue })
         terminalButtonStylePopup.addItems(withTitles: TerminalButtonStyle.allCases.map { $0.rawValue })
         terminalFontWeightPopup.addItems(withTitles: TerminalFontWeight.allCases.map { $0.rawValue })
@@ -120,7 +137,7 @@ final class SettingsWindowController: NSObject {
         let clearBtn = NSButton(title: "Clear terminal content", target: self, action: #selector(clearAction))
 
         for c in [titleField] { c.target = self; c.action = #selector(changed) }
-        for p in [fontPopup, stylePopup, animPopup, terminalButtonStylePopup, terminalFontWeightPopup, profilePopup] { p.target = self; p.action = #selector(changed) }
+        for p in [fontPopup, stylePopup, colorModePopup, animPopup, terminalButtonStylePopup, terminalFontWeightPopup, profilePopup] { p.target = self; p.action = #selector(changed) }
         sizeField.target = self; sizeField.action = #selector(changed)
         contrast.target = self; contrast.action = #selector(changed)
         subjectMaskThreshold.target = self; subjectMaskThreshold.action = #selector(changed)
@@ -148,59 +165,45 @@ final class SettingsWindowController: NSObject {
 
         let categories: [(String, [NSView])] = [
             ("Wallpaper", [
-                row("Source image", imageRow),
-                row("", imageLabel),
-                cropTitle,
-                cropPreview,
-                row("Crop zoom", cropZoom),
-                row("Crop horizontal", cropHorizontal),
-                row("Crop vertical", cropVertical),
-                row("ASCII style", stylePopup),
-                row("Animation", animPopup),
-                row("Contrast", contrast),
-                row("Background level", background),
-                row("Wallpaper ASCII color", asciiColorWell),
-                row("Wallpaper background color", wallpaperColorWell),
-                row("Subject edge threshold", subjectMaskThreshold),
-                row("", convertCheck),
-                row("", invertCheck),
-                row("", subjectDetectionCheck),
+                section("Source image & crop", [
+                    row("Source image", imageRow), row("", imageLabel), cropTitle, cropPreview,
+                    row("Crop zoom", cropZoom), row("Crop horizontal", cropHorizontal), row("Crop vertical", cropVertical)
+                ]),
+                section("ASCII appearance", [
+                    row("Color mode", colorModePopup), row("ASCII style", stylePopup), row("ASCII font", fontPopup),
+                    row("Font size (pt)", sizeField), row("Contrast", contrast), row("Background level", background),
+                    row("Custom ASCII color", asciiColorWell), row("Wallpaper background", wallpaperColorWell), row("Animation", animPopup)
+                ]),
+                section("Subject detection", [
+                    row("", subjectDetectionCheck), row("Mask threshold", subjectMaskThreshold),
+                    row("", convertCheck), row("", invertCheck)
+                ])
             ]),
             ("Terminal", [
-                row("Profile", profilePopup),
-                row("Terminal title", titleField),
-                row("Prompt user@host color", terminalTitleHighlightWell),
-                row("", promptHighlightCheck),
-                row("", clearBtn),
-                row("", showCheck),
-                row("", rememberCheck),
-                row("Terminal backdrop opacity", terminalOpacity),
-                row("Terminal text color", colorWell),
-                row("Terminal tint", terminalTintWell),
-                row("Filter color", filterColorWell),
-                row("Terminal border color", terminalBorderWell),
-                row("Focus blur intensity", blurSlider),
-                row("Vintage chrome color", vintageFaceWell),
-                row("Vintage title bar color", vintageTitleWell),
-                row("Vintage title text color", vintageTitleTextWell),
-                row("Vintage terminal text color", vintageTextWell),
-                row("Vintage client tint", vintageClientWell),
-                row("Vintage client opacity", vintageClientOpacity),
-                row("", scanCheck),
+                section("Profile & shell display", [
+                    row("Profile", profilePopup), row("Window title / prompt", titleField),
+                    row("Prompt highlight", terminalTitleHighlightWell), row("", promptHighlightCheck), row("", clearBtn)
+                ]),
+                section("Modern profile", [
+                    row("Terminal text color", colorWell), row("Terminal tint", terminalTintWell),
+                    row("Filter color", filterColorWell), row("Border color", terminalBorderWell),
+                    row("Backdrop opacity", terminalOpacity), row("Focus blur", blurSlider),
+                    row("Corner radius", terminalCornerRadius), row("Header size", terminalTitleFontSize),
+                    row("Header button style", terminalButtonStylePopup), row("Header button size", terminalButtonSize),
+                    row("Text weight", terminalFontWeightPopup), row("Line spacing", terminalLineSpacing),
+                    row("Character spacing", terminalCharacterSpacing)
+                ]),
+                section("Vintage profile", [
+                    row("Window face", vintageFaceWell), row("Title bar", vintageTitleWell),
+                    row("Title text", vintageTitleTextWell), row("Terminal text", vintageTextWell),
+                    row("Client tint", vintageClientWell), row("Client opacity", vintageClientOpacity)
+                ])
             ]),
-            ("Font", [
-                row("ASCII font", fontPopup),
-                row("Font size", sizeField),
-                row("Terminal text weight", terminalFontWeightPopup),
-                row("Terminal line spacing", terminalLineSpacing),
-                row("Terminal character spacing", terminalCharacterSpacing),
-            ]),
-            ("Window", [
-                row("Terminal corner radius", terminalCornerRadius),
-                row("Terminal header size", terminalTitleFontSize),
-                row("Header button style", terminalButtonStylePopup),
-                row("Header button size", terminalButtonSize),
-            ]),
+            ("Behavior & Advanced", [
+                section("Window behavior", [row("", showCheck), row("", rememberCheck)]),
+                section("Display effects", [row("", scanCheck)]),
+                section("Notes", [NSTextField(wrappingLabelWithString: "Changes apply immediately. Original colors use each sampled image cell's cached color; the terminal filter remains independently tinted.")])
+            ])
         ]
 
         let tabs = NSTabView(frame: NSRect(x: 0, y: 0, width: 720, height: 620))
@@ -243,6 +246,20 @@ final class SettingsWindowController: NSObject {
         vintageTextWell.isEnabled = vintageEnabled
         vintageClientWell.isEnabled = vintageEnabled
         vintageClientOpacity.isEnabled = vintageEnabled
+        colorWell.isEnabled = !vintageEnabled
+        vintageTextWell.isEnabled = vintageEnabled
+        terminalTintWell.isEnabled = !vintageEnabled
+        filterColorWell.isEnabled = true
+        terminalBorderWell.isEnabled = !vintageEnabled
+        terminalOpacity.isEnabled = !vintageEnabled
+        terminalCornerRadius.isEnabled = !vintageEnabled
+        terminalTitleFontSize.isEnabled = !vintageEnabled
+        terminalButtonStylePopup.isEnabled = !vintageEnabled
+        terminalButtonSize.isEnabled = !vintageEnabled
+        terminalFontWeightPopup.isEnabled = !vintageEnabled
+        terminalLineSpacing.isEnabled = !vintageEnabled
+        terminalCharacterSpacing.isEnabled = !vintageEnabled
+        terminalTitleHighlightWell.isEnabled = !vintageEnabled
         vintageFaceWell.color = s.vintageFaceColor
         vintageTitleWell.color = s.vintageTitleColor
         vintageTitleTextWell.color = s.vintageTitleTextColor
@@ -253,9 +270,12 @@ final class SettingsWindowController: NSObject {
         fontPopup.selectItem(withTitle: s.fontName)
         sizeField.stringValue = String(format: "%.0f", s.fontSize)
         stylePopup.selectItem(withTitle: s.style.rawValue)
+        colorModePopup.selectItem(withTitle: s.wallpaperColorMode.rawValue)
+        asciiColorWell.isEnabled = s.wallpaperColorMode == .monochrome
         animPopup.selectItem(withTitle: s.animation.rawValue)
         contrast.doubleValue = s.contrast
         subjectMaskThreshold.doubleValue = s.subjectMaskThreshold
+        subjectMaskThreshold.isEnabled = s.subjectDetection
         terminalOpacity.doubleValue = s.terminalBackgroundOpacity
         terminalCornerRadius.doubleValue = s.terminalCornerRadius
         terminalTitleFontSize.doubleValue = s.terminalTitleFontSize
@@ -346,6 +366,8 @@ final class SettingsWindowController: NSObject {
         if let t = fontPopup.titleOfSelectedItem { s.fontName = t }
         s.fontSize = max(4, min(32, sizeField.doubleValue))
         if let t = stylePopup.titleOfSelectedItem, let v = AsciiStyle(rawValue: t) { s.style = v }
+        if let t = colorModePopup.titleOfSelectedItem, let v = WallpaperColorMode(rawValue: t) { s.wallpaperColorMode = v }
+        asciiColorWell.isEnabled = s.wallpaperColorMode == .monochrome
         if let t = animPopup.titleOfSelectedItem, let v = AnimationMode(rawValue: t) { s.animation = v }
         s.contrast = contrast.doubleValue
         s.subjectMaskThreshold = subjectMaskThreshold.doubleValue
@@ -362,6 +384,7 @@ final class SettingsWindowController: NSObject {
         s.convertToASCII = convertCheck.state == .on
         s.invert = invertCheck.state == .on
         s.subjectDetection = subjectDetectionCheck.state == .on
+        subjectMaskThreshold.isEnabled = s.subjectDetection
         s.scanlines = scanCheck.state == .on
         s.showTerminal = showCheck.state == .on
         s.rememberPosition = rememberCheck.state == .on

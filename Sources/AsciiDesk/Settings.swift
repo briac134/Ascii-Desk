@@ -16,6 +16,11 @@ enum AsciiStyle: String, CaseIterable {
     }
 }
 
+enum WallpaperColorMode: String, CaseIterable {
+    case monochrome = "Monochrome"
+    case original = "Original colors"
+}
+
 enum TerminalProfile: String, CaseIterable {
     case modern = "Modern"
     case vintage = "Vintage"
@@ -112,6 +117,7 @@ final class Settings {
             "terminalLineSpacing": 0.0,
             "terminalCharacterSpacing": 0.0,
             "style": AsciiStyle.classic.rawValue,
+            "wallpaperColorMode": WallpaperColorMode.monochrome.rawValue,
             "animation": AnimationMode.none.rawValue,
             "invert": false,
             "subjectDetection": false,
@@ -199,6 +205,10 @@ final class Settings {
     var terminalCharacterSpacing: Double {
         get { d.double(forKey: "terminalCharacterSpacing") }
         set { d.set(min(4, max(-3, newValue)), forKey: "terminalCharacterSpacing"); notify() }
+    }
+    var wallpaperColorMode: WallpaperColorMode {
+        get { WallpaperColorMode(rawValue: d.string(forKey: "wallpaperColorMode") ?? "") ?? .monochrome }
+        set { d.set(newValue.rawValue, forKey: "wallpaperColorMode"); notify() }
     }
     var style: AsciiStyle {
         get { let raw = d.string(forKey: "style") ?? ""; return AsciiStyle(rawValue: raw) ?? (raw == "Outline" ? .silhouette : .classic) }

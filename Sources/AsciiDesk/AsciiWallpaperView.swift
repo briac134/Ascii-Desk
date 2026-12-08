@@ -127,10 +127,12 @@ final class AsciiWallpaperView: NSView {
     // MARK: - Drawing
 
     /// Draw the grid with the given color. `clip` limits drawing (in view coords).
-    func drawGrid(in dirty: NSRect, color: NSColor, clip: NSRect? = nil) {
+    func drawGrid(in dirty: NSRect, color: NSColor, clip: NSRect? = nil, useSourceColors: Bool = true) {
         guard let grid else { return }
         let f = font()
         let s = Settings.shared
+        let useOriginal = useSourceColors && s.wallpaperColorMode == .original
+        var colorCache: [UInt32: NSColor] = [:]
 
         let startCol = max(0, Int(dirty.minX / cellSize.width))
         let endCol = min(grid.cols - 1, Int(dirty.maxX / cellSize.width))
@@ -138,19 +140,30 @@ final class AsciiWallpaperView: NSView {
         let endRow = min(grid.rows - 1, Int(dirty.maxY / cellSize.height))
         guard startCol <= endCol, startRow <= endRow else { return }
 
+        // Each row is emitted as attributed string batches. Adjacent cells of the same
+        // quantized source color share a single draw call; the grid/color work is done
+        // once during generation, never in the animation timer.
         for row in startRow...endRow {
+            var run = NSMutableAttributedString(string: "")
+            var runColor: UInt32? = nil
+            var runStart = startCol
+            func flushRun() {
+                guard run.length > 0 else { return }
+                run.draw(at: NSPoint(x: CGFloat(runStart) * cellSize.width,
+                                     y: CGFloat(row) * cellSize.height))
+                run = NSMutableAttributedString(string: "")
+            }
             for col in startCol...endCol {
                 let i = row * grid.cols + col
                 let ch = grid.chars[i]
-                if ch == " " { continue }
-
-                let x = CGFloat(col) * cellSize.width
-                let y = CGFloat(row) * cellSize.height
-                if let clip, !clip.intersects(NSRect(x: x, y: y, width: cellSize.width, height: cellSize.height)) { continue }
-
+                let visible = ch != " " && (clip == nil || clip!.intersects(NSRect(x: CGFloat(col) * cellSize.width,
+                    y: CGFloat(row) * cellSize.height, width: cellSize.width, height: cellSize.height)))
+                if !visible {
+                    flushRun(); runColor = nil
+                    continue
+                }
                 var drawChar = ch
                 var alpha: CGFloat = 0.35 + 0.65 * CGFloat(grid.brightness[i])
-
                 switch s.animation {
                 case .flicker:
                     let n = sin(phase * 3 + Double(col) * 0.7 + Double(row) * 1.3)
@@ -162,6 +175,8 @@ final class AsciiWallpaperView: NSView {
                         drawChar = ramp[Int(UInt(bitPattern: h) % UInt(ramp.count))]
                     }
                 case .mouseReveal:
+                    let x = CGFloat(col) * cellSize.width
+                    let y = CGFloat(row) * cellSize.height
                     let dx = Double(x - mouseLocation.x), dy = Double(y - mouseLocation.y)
                     let dist = sqrt(dx * dx + dy * dy)
                     let wave = sin(dist * 0.05 - phase * 6) * exp(-dist / 250)
@@ -172,13 +187,32 @@ final class AsciiWallpaperView: NSView {
                     }
                 case .none: break
                 }
-
+                let packed = grid.colors[i]
+                if useOriginal, runColor != packed {
+                    flushRun(); runColor = packed; runStart = col
+                } else if run.length == 0 {
+                    runStart = col; runColor = useOriginal ? packed : 0
+                }
+                let glyphColor: NSColor
+                if useOriginal {
+                    if let cached = colorCache[packed] {
+                        glyphColor = cached
+                    } else {
+                        let r = CGFloat((packed >> 10) & 31) / 31
+                        let g = CGFloat((packed >> 5) & 31) / 31
+                        let b = CGFloat(packed & 31) / 31
+                        let sampled = NSColor(calibratedRed: r, green: g, blue: b, alpha: 1)
+                        colorCache[packed] = sampled
+                        glyphColor = sampled
+                    }
+                } else { glyphColor = color }
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: f,
-                    .foregroundColor: color.withAlphaComponent(alpha)
+                    .foregroundColor: glyphColor.withAlphaComponent(alpha)
                 ]
-                String(drawChar).draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+                run.append(NSAttributedString(string: String(drawChar), attributes: attrs))
             }
+            flushRun()
         }
     }
 
@@ -206,7 +240,7 @@ final class AsciiWallpaperView: NSView {
         ctx.translateBy(x: -wallpaperRect.minX, y: -wallpaperRect.minY)
         let sourceDirty = rect.offsetBy(dx: wallpaperRect.minX, dy: wallpaperRect.minY)
         if Settings.shared.convertToASCII {
-            drawGrid(in: sourceDirty, color: Settings.shared.filterColor, clip: sourceDirty)
+            drawGrid(in: sourceDirty, color: Settings.shared.filterColor, clip: sourceDirty, useSourceColors: false)
         } else {
             drawSourceImage(in: sourceDirty)
             color.withAlphaComponent(Settings.shared.terminalBackgroundOpacity).setFill()

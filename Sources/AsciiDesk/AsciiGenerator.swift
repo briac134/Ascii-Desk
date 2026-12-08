@@ -9,6 +9,8 @@ struct AsciiGrid {
     let rows: Int
     let chars: [Character]
     let brightness: [Float]
+    /// Quantized 5-bit-per-channel source colors, one packed RGB value per cell.
+    let colors: [UInt32]
 }
 
 enum AsciiGenerator {
@@ -46,7 +48,8 @@ enum AsciiGenerator {
         }
 
         guard let gray = render(cg, cols: cols, rows: rows, cellAspect: cellAspect, gray: true),
-              let rgb = render(cg, cols: cols, rows: rows, cellAspect: cellAspect, gray: false) else { return nil }
+              let rgb = render(cg, cols: cols, rows: rows, cellAspect: cellAspect, gray: false),
+              let colorSamples = render(cg, cols: cols * 4, rows: rows * 4, cellAspect: cellAspect, gray: false) else { return nil }
         var lum = gray.map { Float($0) / 255 }
         if invert { lum = lum.map { 1 - $0 } }
         let c = Float(contrast)
@@ -99,7 +102,23 @@ enum AsciiGenerator {
             let idx = Int(lum[i] * Float(ramp.count - 1))
             chars[i] = ramp[max(0, min(ramp.count - 1, idx))]
         }
-        return AsciiGrid(cols: cols, rows: rows, chars: chars, brightness: brightness)
+        var colors = [UInt32](repeating: 0, count: cols * rows)
+        // Average a 4×4 grid of source samples within each ASCII cell before
+        // quantization. This approximates the cell's source-region mean while
+        // using the same aspect-fill sampling geometry as the luminance grid.
+        for row in 0..<rows {
+            for col in 0..<cols {
+                var r = 0, g = 0, b = 0
+                for sy in 0..<4 { for sx in 0..<4 {
+                    let sample = ((row * 4 + sy) * (cols * 4) + col * 4 + sx) * 3
+                    r += Int(colorSamples[sample]); g += Int(colorSamples[sample + 1]); b += Int(colorSamples[sample + 2])
+                } }
+                let i = row * cols + col
+                let qr = UInt32((r / 16) >> 3), qg = UInt32((g / 16) >> 3), qb = UInt32((b / 16) >> 3)
+                colors[i] = (qr << 10) | (qg << 5) | qb
+            }
+        }
+        return AsciiGrid(cols: cols, rows: rows, chars: chars, brightness: brightness, colors: colors)
     }
 
     private static func render(_ cg: CGImage, cols: Int, rows: Int, cellAspect: CGFloat, gray: Bool) -> [UInt8]? {
