@@ -419,6 +419,17 @@ final class TerminalView: NSView {
         return bright ? (c.blended(withFraction: 0.30, of: .white) ?? c) : c
     }
 
+    /// ANSI palettes can request near-black foregrounds that disappear against the
+    /// terminal's dark translucent tint. Preserve hue while lifting dark text.
+    private func readableForeground(_ color: NSColor) -> NSColor {
+        guard let rgb = color.usingColorSpace(.deviceRGB) else { return color }
+        let luminance = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
+        let minimumLuminance: CGFloat = 0.42
+        guard luminance < minimumLuminance else { return color }
+        let amount = (minimumLuminance - luminance) / max(0.001, 1 - luminance)
+        return color.blended(withFraction: amount, of: .white) ?? color
+    }
+
     private func xterm256(_ value: Int) -> NSColor {
         let n = min(255, max(0, value))
         if n < 8 { return ansi(n, bright: false) }
@@ -510,12 +521,15 @@ final class TerminalView: NSView {
                         s.promptUserHostHighlightColor.withAlphaComponent(0.34).setFill()
                         cellRect.fill()
                     }
-                    var effectiveFG = showANSI && c.reversed ? (normalBG ?? NSColor.black) : normalFG
+                    // A reversed cell without an explicit ANSI background uses the
+                    // configured terminal foreground rather than hard-coded black.
+                    var effectiveFG = showANSI && c.reversed ? (normalBG ?? color) : normalFG
                     if selected {
                         NSColor.selectedTextBackgroundColor.withAlphaComponent(0.8).setFill()
                         NSRect(x: inset + CGFloat(x) * cellW, y: inset + CGFloat(y) * cellH, width: cellW, height: cellH).fill()
                         effectiveFG = NSColor.selectedTextColor
                     }
+                    effectiveFG = readableForeground(effectiveFG)
                     let font = c.italic
                         ? NSFontManager.shared.convert(termFont(bold: c.bold), toHaveTrait: .italicFontMask)
                         : termFont(bold: c.bold)

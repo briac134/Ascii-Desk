@@ -205,7 +205,25 @@ final class AsciiWallpaperView: NSView {
                         colorCache[packed] = sampled
                         glyphColor = sampled
                     }
-                } else { glyphColor = color }
+                } else {
+                    // Filter glyphs sit over a dark translucent terminal tint. Keep
+                    // configured dark filter colors legible by lifting their luma.
+                    if let rgb = color.usingColorSpace(.deviceRGB) {
+                        let luminance = 0.2126 * rgb.redComponent + 0.7152 * rgb.greenComponent + 0.0722 * rgb.blueComponent
+                        let minimumLuminance: CGFloat = 0.45
+                        if luminance < minimumLuminance {
+                            let amount = (minimumLuminance - luminance) / max(0.001, 1 - luminance)
+                            glyphColor = color.blended(withFraction: amount, of: .white) ?? color
+                        } else {
+                            glyphColor = color
+                        }
+                    } else {
+                        glyphColor = color
+                    }
+                    // Do not let dim source brightness or animation reduce the
+                    // terminal's filter glyph opacity below a readable floor.
+                    alpha = max(0.55, alpha)
+                }
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: f,
                     .foregroundColor: glyphColor.withAlphaComponent(alpha)
